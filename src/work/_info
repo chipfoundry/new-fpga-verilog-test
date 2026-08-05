@@ -1,0 +1,73 @@
+m255
+K4
+z2
+13
+!s112 1.1
+!i10d 8192
+!i10e 25
+!i10f 100
+cModel Technology
+Z0 dC:/Users/User7/Downloads/silicon_dreams/Silicon-Dreams-Ignite-Capstone/modules/module01/mod1.2/src
+vbit_position_to_value
+Z1 !s110 1781189180
+!i10b 1
+!s100 <XR4kB@@@FSX`=JdQ`@Lo0
+IDIg4[ET1gMZ5[ATIe`RU`1
+Z2 VDg1SIo80bB@j0V0VzS_@n1
+R0
+Z3 w1781175213
+Z4 8C:/Users/User7/Downloads/silicon_dreams/Silicon-Dreams-Ignite-Capstone/modules/module01/mod1.2/src/elevator.v
+Z5 FC:/Users/User7/Downloads/silicon_dreams/Silicon-Dreams-Ignite-Capstone/modules/module01/mod1.2/src/elevator.v
+L0 147
+Z6 OL;L;10.7c;67
+r1
+!s85 0
+31
+Z7 !s108 1781189180.000000
+!s107 C:/Users/User7/Downloads/silicon_dreams/Silicon-Dreams-Ignite-Capstone/modules/module01/mod1.2/src/elevator.v|
+Z8 !s90 -reportprogress|300|-work|work|C:/Users/User7/Downloads/silicon_dreams/Silicon-Dreams-Ignite-Capstone/modules/module01/mod1.2/src/elevator.v|
+!i113 0
+Z9 o-work work -L mtiAvm -L mtiRnm -L mtiOvm -L mtiUvm -L mtiUPF -L infact
+Z10 tCvgOpt 0
+vsegment7
+R1
+!i10b 1
+!s100 o6cJk]X0DbPSIMPPa<=3X3
+IiJGRAhZl_5;Oi[2oVH^SX2
+R2
+R0
+R3
+R4
+R5
+L0 124
+R6
+r1
+!s85 0
+31
+R7
+Z11 !s107 C:/Users/User7/Downloads/silicon_dreams/Silicon-Dreams-Ignite-Capstone/modules/module01/mod1.2/src/elevator.v|
+R8
+!i113 0
+R9
+R10
+vtt_um_example
+R1
+!i10b 1
+!s100 3mRj;`ggYb]M_9D7A4:UE2
+Id7][R_lWaLYdVm9Se>oJ83
+R2
+R0
+R3
+R4
+R5
+L0 8
+R6
+r1
+!s85 0
+31
+R7
+R11
+R8
+!i113 0
+R9
+R10
