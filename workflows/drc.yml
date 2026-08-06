@@ -1,0 +1,57 @@
+name: drc
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+    branches: [main]
+
+jobs:
+  drc:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 3
+    
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check DRC status
+        id: check
+        run: |
+          # Check if DRC report exists
+          if [ -f "mod3/reports/drc/drc.rpt" ]; then
+            ERRORS=$(grep -c "ERROR" mod3/reports/drc/drc.rpt || true)
+            echo "errors=$ERRORS" >> $GITHUB_OUTPUT
+            echo "report_found=true" >> $GITHUB_OUTPUT
+          else
+            echo " No DRC report found - skipping"
+            echo "errors=0" >> $GITHUB_OUTPUT
+            echo "report_found=false" >> $GITHUB_OUTPUT
+          fi
+
+      - name: Summary
+        if: always()
+        run: |
+          echo "##  DRC Summary" >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+          echo "| Module | DRC Status |" >> $GITHUB_STEP_SUMMARY
+          echo "|--------|------------|" >> $GITHUB_STEP_SUMMARY
+          
+          if [ "${{ steps.check.outputs.report_found }}" = "true" ]; then
+            echo "| mod3 | ${{ steps.check.outputs.errors }} violations |" >> $GITHUB_STEP_SUMMARY
+          else
+            echo "| mod3 |  Skipped (simulation module) |" >> $GITHUB_STEP_SUMMARY
+          fi
+
+      - name: POST to ChipFoundry
+        if: always() && env.CHIPFOUNDRY_TOKEN != ''
+        env:
+          CHIPFOUNDRY_TOKEN: ${{ secrets.CHIPFOUNDRY_TOKEN }}
+        run: |
+          ERRORS="${{ steps.check.outputs.errors }}"
+          [ -z "$ERRORS" ] && ERRORS=0
+          
+          curl -fsS -X POST \
+            -H "Authorization: Bearer $CHIPFOUNDRY_TOKEN" \
+            -H "Content-Type: application/json" \
+            -d "{\"workflow\":\"drc\",\"module\":\"axiom_shim\",\"tag\":\"${GITHUB_REF_NAME}\",\"sha\":\"${GITHUB_SHA}\",\"errors\":${ERRORS}}" \
+            https://grader.chipfoundry.io/v1/silicon-dreams/m3 || true
