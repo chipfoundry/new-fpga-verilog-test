@@ -1,0 +1,7 @@
+<testsuites name="results">
+  <testsuite name="all" package="all">
+    <property name="random_seed" value="1784894228" />
+    <testcase name="burst_plus_stuck" classname="fault_injection.test_composite" file="C:\Users\sunda\Downloads\Silicon-Dreams-Ignite-Capstone\Silicon-Dreams-Ignite-Capstone\test\fault_injection\test_composite.py" lineno="14" time="0.007999181747436523" sim_time_ns="4280.0" ratio_time="535054.7262376681" />
+    <testcase name="pattern_plus_burst" classname="fault_injection.test_composite" file="C:\Users\sunda\Downloads\Silicon-Dreams-Ignite-Capstone\Silicon-Dreams-Ignite-Capstone\test\fault_injection\test_composite.py" lineno="72" time="0.0015652179718017578" sim_time_ns="2520.0" ratio_time="1609999.4028941356" />
+  </testsuite>
+</testsuites>
