@@ -91,7 +91,7 @@ By completing this module, learners will be able to:
 ## Resources
 
 - ChipFoundry platform docs — [chipfoundry.io/docs](https://chipfoundry.io/docs)
-- Silicon Dreams course home — [chipmango.io/silicon-dreams](https://chipmango.io/silicon-dreams)
+- Silicon Dreams course home — [chipmango.com/silicon-dreams](https://chipmango.com/silicon-dreams)
 - SkyWater SKY130 PDK — [skywater-pdk.readthedocs.io](https://skywater-pdk.readthedocs.io)
 - LibreLane documentation — [librelane.readthedocs.io](https://librelane.readthedocs.io)
 - Course Discord — link distributed with enrolment.
