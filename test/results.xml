@@ -1,6 +1,6 @@
 <testsuites name="results">
   <testsuite name="all" package="all">
-    <property name="random_seed" value="1787035322" />
-    <testcase name="test_project" classname="test" file="C:\Users\sunda\Downloads\new-fpga-verilog-test-mod1\new-fpga-verilog-test-mod1\test\test.py" lineno="9" time="0.03995823860168457" sim_time_ns="100000.0" ratio_time="2502612.81526519" />
+    <property name="random_seed" value="1787036162" />
+    <testcase name="test_project" classname="test" file="C:\Users\sunda\Downloads\new-fpga-verilog-test-mod1\new-fpga-verilog-test-mod1\test\test.py" lineno="9" time="0.016053199768066406" sim_time_ns="100000.0" ratio_time="6229287.708667498" />
   </testsuite>
 </testsuites>
