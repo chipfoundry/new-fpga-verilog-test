@@ -49,7 +49,7 @@ endmodule
 
 module elevator_state_machine (
   input clk, // Clock signal
-  input rst_n, // Reset signal - active low (FIXED)
+  input rst_n, // Reset signal - active low
   input wire [3:0] requested_floor,
   output reg [3:0] current_floor,
   output reg idle_display 
@@ -59,24 +59,24 @@ module elevator_state_machine (
   parameter IDLE_STATE = 2'b00;
   parameter MOVING_UP = 2'b10;
   parameter MOVING_DOWN = 2'b11;
-  // FIXED: Removed unused DUMMY_STATE
   
-  // FIXED: Reduced delay count and bit-width for 1x1 tile efficiency
-  // Original: DELAY_COUNT = 32'd10000000 for real hardware, 32'd10 for simulation
-  // But 32 bits wastes space - use 4 bits for test mode, 24 bits for real hardware
-  // Using parameter to allow easy switching
-  parameter DELAY_WIDTH = 4;  // Use 4 bits for simulation, 24 bits for hardware
+  // Reduced delay counter for 1x1 tile efficiency
+  parameter DELAY_WIDTH = 4;
   parameter DELAY_COUNT = (DELAY_WIDTH == 4) ? 4'd10 : 24'd10000000;
   
   // State register
   reg [1:0] current_state, next_state;
-  reg [DELAY_WIDTH-1:0] delay;  // FIXED: Reduced bit-width
+  reg [DELAY_WIDTH-1:0] delay;
 
   // Combinational logic for next state and output
-  always @(*) begin    
+  always @(*) begin
+    // Default assignments to avoid latches
+    next_state = current_state;
+    idle_display = 1'b0;
+    
     case (current_state)
       IDLE_STATE: begin
-        idle_display = 1;
+        idle_display = 1'b1;
         if (current_floor < requested_floor)
           next_state = MOVING_UP;
         else if (current_floor > requested_floor)
@@ -85,7 +85,7 @@ module elevator_state_machine (
           next_state = IDLE_STATE;
       end
       MOVING_UP: begin
-        idle_display = 0;
+        idle_display = 1'b0;
         if (current_floor < requested_floor)
           next_state = MOVING_UP;
         else if (current_floor > requested_floor)
@@ -94,7 +94,7 @@ module elevator_state_machine (
           next_state = IDLE_STATE;
       end
       MOVING_DOWN: begin
-        idle_display = 0;
+        idle_display = 1'b0;
         if (current_floor < requested_floor)
           next_state = MOVING_UP;
         else if (current_floor > requested_floor)
@@ -102,14 +102,16 @@ module elevator_state_machine (
         else 
           next_state = IDLE_STATE;
       end
-      default:
-        next_state = IDLE_STATE; // Error state, go back to IDLE
+      default: begin
+        next_state = IDLE_STATE;
+        idle_display = 1'b1;
+      end
     endcase
   end
   
-  // Sequential logic - FIXED: Reset polarity corrected
-  always @(posedge clk or negedge rst_n) begin  // FIXED: negedge for active-low reset
-    if (!rst_n) begin  // FIXED: Active-low reset
+  // Sequential logic - Active-low reset
+  always @(posedge clk or negedge rst_n) begin
+    if (!rst_n) begin
       current_state <= IDLE_STATE;
       current_floor <= 0;
       delay <= 0;
@@ -160,18 +162,19 @@ module bit_position_to_value (
 );
 
   always @(*) begin
+    // Default assignment to avoid latch
+    bit_out = 4'd0;
+    
     case(bit_in)
-      8'b00000000: bit_out = 0;
-      8'b00000001: bit_out = 1;
-      8'b00000010: bit_out = 2;
-      8'b00000100: bit_out = 3;
-      8'b00001000: bit_out = 4;
-      8'b00010000: bit_out = 5;
-      8'b00100000: bit_out = 6;
-      8'b01000000: bit_out = 7;
-      8'b10000000: bit_out = 8;
-      default:
-        bit_out = 0;
+      8'b00000001: bit_out = 4'd1;
+      8'b00000010: bit_out = 4'd2;
+      8'b00000100: bit_out = 4'd3;
+      8'b00001000: bit_out = 4'd4;
+      8'b00010000: bit_out = 4'd5;
+      8'b00100000: bit_out = 4'd6;
+      8'b01000000: bit_out = 4'd7;
+      8'b10000000: bit_out = 4'd8;
+      default: bit_out = 4'd0;
     endcase              
   end
 endmodule
