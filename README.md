@@ -5,11 +5,6 @@
 [![Lvs](../../workflows/lvs/badge.svg)](../../actions/workflows/lvs.yml)
 [![Drc](../../workflows/drc/badge.svg)](../../actions/workflows/drc.yml)
 [![Timing](../../workflows/timing/badge.svg)](../../actions/workflows/timing.yml)
-[![Docs](../../workflows/docs/badge.svg)](../../actions/workflows/docs.yml)
-[![GDS](../../workflows/gds/badge.svg)](../../actions/workflows/gds.yml)
-[![FPGA](../../workflows/fpga/badge.svg)](../../actions/workflows/fpga.yml)
-[![Test](../../workflows/test/badge.svg)](../../actions/workflows/test.yml)
-
 
 
 Week 3 of the ChipMango × ChipFoundry Silicon Dreams course (CM-HW-101). This
