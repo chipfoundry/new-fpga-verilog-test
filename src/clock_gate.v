@@ -11,7 +11,9 @@ module clock_gate (
 );
 
 `ifdef SYNTHESIS
-  // Silicon path — use the SKY130 ICG primitive
+  // ============================================================
+  // ASIC Synthesis Path (LibreLane)
+  // ============================================================
   sky130_fd_sc_hd__dlclkp_1 u_icg (
     .CLK  (clk),
     .GATE (enable),
@@ -22,15 +24,39 @@ module clock_gate (
   // When enable is 1, clock is active (active=0)
   assign active = ~enable;
   
-`else
-  // Simulation path - behavioral model
+`elsif FPGA
+  // ============================================================
+  // FPGA Synthesis Path (ice40 for ChipDiscover)
+  // ============================================================
+  // Use behavioural model - NO SKY130 cells in FPGA path!
   reg enable_latched;
-  always @(*) if (!clk) enable_latched = enable;
+  
+  // Latch enable on falling edge of clock (same as ASIC ICG behaviour)
+  always @(negedge clk) begin
+    enable_latched <= enable;
+  end
+  
+  // Gate the clock
   assign gclk = clk & enable_latched;
   
-  // In simulation, active is the inverse of enable
-  // When enable=0, clock is gated (active=1)
-  // When enable=1, clock is active (active=0)
+  // Active is inverse of enable
+  assign active = ~enable;
+  
+`else
+  // ============================================================
+  // Simulation Path (Cocotb / Icarus Verilog)
+  // ============================================================
+  reg enable_latched;
+  
+  // Latch on falling edge (matches ASIC behaviour)
+  always @(negedge clk) begin
+    enable_latched <= enable;
+  end
+  
+  // Gate the clock
+  assign gclk = clk & enable_latched;
+  
+  // Active is inverse of enable
   assign active = ~enable;
 `endif
 
