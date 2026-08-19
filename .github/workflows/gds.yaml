@@ -2,6 +2,9 @@ name: gds
 
 on:
   push:
+    branches: ["**"]
+  pull_request:
+    branches: [main]
   workflow_dispatch:
 
 jobs:
@@ -41,7 +44,8 @@ jobs:
     needs: gds
     runs-on: ubuntu-24.04
     permissions:
-      pages: write      # to deploy to Pages
-      id-token: write   # to verify the deployment originates from an appropriate source
+      pages: write
+      id-token: write
     steps:
-      - uses: TinyTapeout/tt-gds-action/viewer@ttsky25b
+      - name: Deploy viewer
+        uses: TinyTapeout/tt-gds-action/viewer@ttsky25b

@@ -1,8 +1,10 @@
-
 name: fpga
 
 on:
   push:
+    branches: ["**"]
+  pull_request:
+    branches: [main]
   workflow_dispatch:
 
 jobs:
@@ -15,4 +17,4 @@ jobs:
           submodules: recursive
 
       - name: FPGA bitstream for ChipDiscover FPGA dev board
-        uses: chipfoundry/tt-gds-action/fpga/ice40up5k@main
+        uses: chipfoundry/tt-gds-action/fpga/ice40up5k@ttsky25b
