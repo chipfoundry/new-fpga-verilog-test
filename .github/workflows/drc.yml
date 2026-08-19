@@ -5,7 +5,6 @@ on:
     branches: ["**"]
   pull_request:
     branches: [main]
-  workflow_dispatch:
 
 jobs:
   drc:
@@ -14,8 +13,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Pull LibreLane image
-        run: docker pull efabless/librelane:2025.04
+      - name: Set up Docker
+        run: |
+          docker --version
+          docker pull efabless/librelane:2025.04
 
       - name: Install PDK
         run: |

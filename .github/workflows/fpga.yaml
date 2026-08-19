@@ -1,10 +1,11 @@
+
 name: fpga
 
 on:
   push:
-    branches: ["**"]
+    branches: [main, m2-escape]    # ← Added m2-escape
   pull_request:
-    branches: [main]
+    branches: [main, m2-escape]    # ← Added m2-escape
   workflow_dispatch:
 
 jobs:
@@ -17,4 +18,4 @@ jobs:
           submodules: recursive
 
       - name: FPGA bitstream for ChipDiscover FPGA dev board
-        uses: chipfoundry/tt-gds-action/fpga/ice40up5k@ttsky25b
+        uses: chipfoundry/tt-gds-action/fpga/ice40up5k@main

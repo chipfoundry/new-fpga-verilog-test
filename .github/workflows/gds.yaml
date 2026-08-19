@@ -2,9 +2,9 @@ name: gds
 
 on:
   push:
-    branches: ["**"]
+    branches: [m2-escape]
   pull_request:
-    branches: [main]
+    branches: [m2-escape]
   workflow_dispatch:
 
 jobs:
@@ -14,7 +14,9 @@ jobs:
       - name: checkout repo
         uses: actions/checkout@v4
         with:
+          fetch-depth: 1
           submodules: recursive
+          submodule-depth: 1
 
       - name: Build GDS
         uses: TinyTapeout/tt-gds-action@ttsky25b
@@ -25,6 +27,13 @@ jobs:
     needs: gds
     runs-on: ubuntu-24.04
     steps:
+      - name: checkout repo
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+          submodules: recursive
+          submodule-depth: 1
+
       - name: Run Tiny Tapeout Precheck
         uses: TinyTapeout/tt-gds-action/precheck@ttsky25b
 
@@ -35,10 +44,40 @@ jobs:
       - name: checkout repo
         uses: actions/checkout@v4
         with:
+          fetch-depth: 1
           submodules: recursive
+          submodule-depth: 1
+
+      # Cache PDK for faster subsequent runs
+      - name: Cache PDK
+        uses: actions/cache@v5
+        with:
+          path: /home/runner/pdk
+          key: ${{ runner.os }}-pdk-sky130a-v1
+          restore-keys: |
+            ${{ runner.os }}-pdk-sky130a-
+
+      # Cache Python packages
+      - name: Cache Python packages
+        uses: actions/cache@v5
+        with:
+          path: ~/.cache/pip
+          key: ${{ runner.os }}-pip-${{ hashFiles('**/requirements.txt') }}
+          restore-keys: |
+            ${{ runner.os }}-pip-
+
+      # Cache iverilog
+      - name: Cache iverilog
+        uses: actions/cache@v5
+        with:
+          path: /usr/local/bin/iverilog
+          key: ${{ runner.os }}-iverilog-v1
+          restore-keys: |
+            ${{ runner.os }}-iverilog-
 
       - name: GL test
         uses: TinyTapeout/tt-gds-action/gl_test@ttsky25b
+        timeout-minutes: 15
 
   viewer:
     needs: gds
@@ -47,5 +86,19 @@ jobs:
       pages: write
       id-token: write
     steps:
-      - name: Deploy viewer
-        uses: TinyTapeout/tt-gds-action/viewer@ttsky25b
+      - name: checkout repo
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+          submodules: recursive
+          submodule-depth: 1
+
+      - name: Cache PDK
+        uses: actions/cache@v5
+        with:
+          path: /home/runner/pdk
+          key: ${{ runner.os }}-pdk-sky130a-v1
+          restore-keys: |
+            ${{ runner.os }}-pdk-sky130a-
+
+      - uses: TinyTapeout/tt-gds-action/viewer@ttsky25b

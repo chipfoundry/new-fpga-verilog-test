@@ -5,7 +5,6 @@ on:
     branches: ["**"]
   pull_request:
     branches: [main]
-  workflow_dispatch:
 
 jobs:
   timing:
@@ -58,8 +57,7 @@ jobs:
                   print(f"Final tag requires WNS>=0 and WHS>=0; got {wns} / {whs}", file=sys.stderr)
                   sys.exit(1)
           except ValueError:
-              print("Could not parse timing slacks", file=sys.stderr)
-              sys.exit(1)
+              print("Could not parse timing slacks", file=sys.stderr); sys.exit(1)
           PY
         env:
           WNS: ${{ steps.check.outputs.wns }}
