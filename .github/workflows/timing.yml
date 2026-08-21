@@ -19,39 +19,33 @@ jobs:
           sudo apt-get install -y python3-pip python3-venv python3-tk
           python3 -m pip install --upgrade pip
 
-      - name: Install PDK using OpenLane with tkinter fix
+      - name: Install volare
         run: |
-          # Install OpenLane
-          python3 -m pip install openlane
-          
+          python3 -m pip install volare
+
+      - name: Install PDK using volare with specific version
+        run: |
           # Create PDK directory
           mkdir -p $HOME/.volare/pdks
           export PDK_ROOT=$HOME/.volare/pdks
           echo "PDK_ROOT=$PDK_ROOT" >> $GITHUB_ENV
           
-          # Install PDK using OpenLane with a workaround for tkinter
-          export DISPLAY=:99
-          export PYTHONUNBUFFERED=1
-          Xvfb :99 -screen 0 1024x768x24 > /dev/null 2>&1 &
-          
-          # Install PDK
-          python3 -m openlane --pdk-root $PDK_ROOT --install-pdk || \
-          echo "OpenLane PDK installation attempted"
+          # Install PDK using volare with a specific known good version
+          python3 -m volare enable \
+            --pdk-root $PDK_ROOT \
+            sky130 \
+            44a43f2f3ef7eb6cbe90af34835fa5303a70a9cb
           
           echo "PDK installed at: $PDK_ROOT"
           ls -la $PDK_ROOT || echo "PDK not found"
-
-      - name: Alternative PDK installation with volare
-        if: always()
-        run: |
-          export PDK_ROOT=$HOME/.volare/pdks
           
-          # If PDK not found, try volare
-          if [ ! -d "$PDK_ROOT/sky130A" ] && [ ! -d "$PDK_ROOT/sky130" ]; then
-            echo "Installing PDK with volare..."
-            python3 -m pip install volare
-            python3 -m volare enable --pdk sky130 --pdk-root $PDK_ROOT || \
-            python3 -m volare enable --pdk sky130 --pdk-root $PDK_ROOT --version 44a43f2f3ef7eb6cbe90af34835fa5303a70a9cb
+          if [ -d "$PDK_ROOT/sky130A" ]; then
+            echo "✅ sky130A PDK installed successfully"
+            ls -la $PDK_ROOT/sky130A/ | head -10
+          else
+            echo "❌ sky130A PDK not found"
+            # Check for any PDK
+            find $PDK_ROOT -type d -name "sky130*" 2>/dev/null | head -5
           fi
 
       - name: Pull LibreLane image
@@ -66,8 +60,10 @@ jobs:
           # Verify PDK exists
           if [ ! -d "$PDK_ROOT/sky130A" ] && [ ! -d "$PDK_ROOT/sky130" ]; then
             echo "⚠️  PDK not found, attempting to install with volare..."
-            python3 -m pip install volare
-            python3 -m volare enable --pdk sky130 --pdk-root $PDK_ROOT
+            python3 -m volare enable \
+              --pdk-root $PDK_ROOT \
+              sky130 \
+              44a43f2f3ef7eb6cbe90af34835fa5303a70a9cb
           fi
           
           # Find config file
@@ -217,6 +213,3 @@ jobs:
             echo "❌ PDK not found"
             find $HOME/.volare/pdks -type d 2>/dev/null | head -10 || echo "Empty directory"
           fi
-          echo ""
-          echo "=== volare version ==="
-          python3 -m volare --version 2>/dev/null || echo "volare not installed"
