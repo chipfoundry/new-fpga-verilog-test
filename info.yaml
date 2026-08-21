@@ -15,13 +15,13 @@ project:
 
   # List your project's source files here
   source_files:
-    - "top.v"
-    - "elevator.v"
-    - "elevator_req_port.v"
-    - "arbiter.v"
-    - "clock_gate.v"
-    - "axiom_shim.v"
-    - "reset_sync.v"
+    - "src/top.v"
+    - "src/elevator.v"
+    - "src/elevator_req_port.v"
+    - "src/arbiter.v"
+    - "src/clock_gate.v"
+    - "src/axiom_shim.v"
+    - "src/reset_sync.v"
 
 # The pinout of your project
 pinout:
