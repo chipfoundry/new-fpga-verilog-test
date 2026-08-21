@@ -25,7 +25,7 @@ project:
 
 # The pinout of your project
 pinout:
-  # Inputs (8 pins)
+  # Inputs (ui_in[7:0])
   ui[0]: "request_strobe"
   ui[1]: "requested_floor[0]"
   ui[2]: "requested_floor[1]"
@@ -35,7 +35,7 @@ pinout:
   ui[6]: "axiom_enable"
   ui[7]: "debug_probe_select"
 
-  # Outputs (8 pins)
+  # Outputs (uo_out[7:0])
   uo[0]: "current_floor[0]"
   uo[1]: "current_floor[1]"
   uo[2]: "current_floor[2]"
@@ -45,15 +45,15 @@ pinout:
   uo[6]: "state[2]"
   uo[7]: "door_open"
 
-  # Bidirectional pins (8 pins)
-  uio[0]: "fault_inject_enable"
-  uio[1]: "axiom_misbehaviour_led"
-  uio[2]: "arbiter_grant_elevator"
-  uio[3]: "arbiter_grant_axiom"
-  uio[4]: "reserved"
-  uio[5]: "reserved"
-  uio[6]: "clock_gate_active"
-  uio[7]: "error_led"
+  # Bidirectional pins (uio_in/uio_out/uio_oe)
+  uio[0]: "fault_inject_enable"      # Input only
+  uio[1]: "arbiter_grant_elevator"   # Output
+  uio[2]: "arbiter_grant_axiom"      # Output
+  uio[3]: "clock_gate_active"        # Output
+  uio[4]: "axiom_misbehaviour_led"   # Output
+  uio[5]: "reserved"                 # Reserved
+  uio[6]: "reserved"                 # Reserved
+  uio[7]: "error_led"                # Output
 
 # Do not change!
 yaml_version: 6
