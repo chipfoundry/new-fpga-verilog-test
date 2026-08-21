@@ -27,7 +27,7 @@ jobs:
             -v $(pwd):/workspace \
             -w /workspace \
             ghcr.io/librelane/librelane:3.0.10 \
-            python3 -m librelane --ciel-pdk sky130A --pdk-root /pdk --no-tty
+            python3 -m librelane --ciel-pdk sky130A --pdk-root /pdk --docker-no-tty
           
           echo "PDK installed at: $PDK_ROOT"
           ls -la $PDK_ROOT || echo "PDK not found"
@@ -45,7 +45,7 @@ jobs:
             -e PDK_ROOT=/pdk \
             -w /workspace \
             ghcr.io/librelane/librelane:3.0.10 \
-            python3 -m librelane --pdk-root /pdk --tag ci-timing --no-tty
+            python3 -m librelane --pdk-root /pdk --tag ci-timing --docker-no-tty
 
       - name: Extract WNS/WHS
         id: check
