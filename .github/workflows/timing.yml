@@ -23,18 +23,18 @@ jobs:
         run: |
           python3 -m pip install volare
 
-      - name: Install PDK using volare with specific version
+      - name: Install PDK using volare with correct syntax
         run: |
           # Create PDK directory
           mkdir -p $HOME/.volare/pdks
           export PDK_ROOT=$HOME/.volare/pdks
           echo "PDK_ROOT=$PDK_ROOT" >> $GITHUB_ENV
           
-          # Install PDK using volare with a specific known good version
+          # Install PDK using volare
+          # The correct syntax: volare enable --pdk-root <path> --pdk <pdk_name>
           python3 -m volare enable \
             --pdk-root $PDK_ROOT \
-            sky130 \
-            44a43f2f3ef7eb6cbe90af34835fa5303a70a9cb
+            --pdk sky130
           
           echo "PDK installed at: $PDK_ROOT"
           ls -la $PDK_ROOT || echo "PDK not found"
@@ -62,8 +62,7 @@ jobs:
             echo "⚠️  PDK not found, attempting to install with volare..."
             python3 -m volare enable \
               --pdk-root $PDK_ROOT \
-              sky130 \
-              44a43f2f3ef7eb6cbe90af34835fa5303a70a9cb
+              --pdk sky130
           fi
           
           # Find config file
@@ -213,3 +212,6 @@ jobs:
             echo "❌ PDK not found"
             find $HOME/.volare/pdks -type d 2>/dev/null | head -10 || echo "Empty directory"
           fi
+          echo ""
+          echo "=== volare version ==="
+          python3 -m volare --version 2>/dev/null || echo "volare not installed"
