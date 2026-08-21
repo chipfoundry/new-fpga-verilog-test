@@ -60,9 +60,8 @@ jobs:
             echo "config_path=librelane/config.json" >> $GITHUB_OUTPUT
           else
             echo "No config file found, creating one..."
-            # Create a basic config file
-            cat > config.json << 'EOF'
-            {
+            # Create a basic config file using echo
+            echo '{
               "PDK": "sky130A",
               "DESIGN_NAME": "tt_um_silicon_dreams",
               "VERILOG_FILES": [
@@ -70,8 +69,7 @@ jobs:
               ],
               "CLOCK_PORT": "clk",
               "CLOCK_PERIOD": 10
-            }
-            EOF
+            }' > config.json
             echo "config_path=config.json" >> $GITHUB_OUTPUT
           fi
 
