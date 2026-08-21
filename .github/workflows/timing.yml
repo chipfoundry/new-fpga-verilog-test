@@ -21,11 +21,13 @@ jobs:
           mkdir -p $HOME/.volare/pdks
           export PDK_ROOT=$HOME/.volare/pdks
           
-          # Use the correct image directly with volare
+          # Use python3 -m librelane to install PDK
           docker run --rm \
             -v "$PDK_ROOT":/pdk \
+            -v $(pwd):/workspace \
+            -w /workspace \
             ghcr.io/librelane/librelane:3.0.10 \
-            volare enable sky130A --pdk-root /pdk
+            python3 -m librelane --install-pdk --pdk-root /pdk --no-tty
           
           echo "PDK installed at: $PDK_ROOT"
           ls -la $PDK_ROOT || echo "PDK not found"
@@ -36,14 +38,14 @@ jobs:
         run: |
           export PDK_ROOT=/home/runner/.volare/pdks
           
-          # Run LibreLane signoff using the correct image
+          # Run LibreLane signoff
           docker run --rm \
             -v $(pwd):/workspace \
             -v "$PDK_ROOT":/pdk \
             -e PDK_ROOT=/pdk \
             -w /workspace \
             ghcr.io/librelane/librelane:3.0.10 \
-            ./scripts/run-librelane.sh --tag ci-timing
+            python3 -m librelane --pdk-root /pdk --tag ci-timing --no-tty
 
       - name: Extract WNS/WHS
         id: check
