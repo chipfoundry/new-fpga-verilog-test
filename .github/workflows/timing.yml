@@ -16,7 +16,7 @@ jobs:
       - name: Install Python and dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y python3-pip python3-venv python3-tk git make wget
+          sudo apt-get install -y python3-pip python3-venv python3-tk git make wget xvfb
           python3 -m pip install --upgrade pip
 
       - name: Install OpenLane and volare
@@ -47,10 +47,7 @@ jobs:
         run: docker pull ghcr.io/librelane/librelane:3.0.10
 
       - name: Create proper config file
-        id: config
         run: |
-          export PDK_ROOT=$HOME/.volare/pdks
-          
           # Create a proper config file with all required variables
           cat > config.json << 'EOF'
           {
@@ -71,28 +68,49 @@ jobs:
           
           echo "Created config.json with required variables"
           cat config.json
-          echo "config_path=config.json" >> $GITHUB_OUTPUT
 
       - name: Update run-librelane.sh script
         run: |
-          # Update the run-librelane.sh script with correct options and config path
+          # Update the run-librelane.sh script with correct options and image
           cat > scripts/run-librelane.sh << 'EOF'
           #!/usr/bin/env bash
-          # Silicon Dreams · Module 3 · Run LibreLane
+          # Silicon Dreams · Module 3 · LibreLane wrapper.
           set -euo pipefail
 
           PDK_ROOT="${PDK_ROOT:-$HOME/.volare/pdks}"
-          TAG="${1:-ci-timing}"
+          TAG=""
+          VERSION_CHECK_ONLY=0
 
-          echo "==> Running LibreLane with tag: $TAG"
+          while [[ $# -gt 0 ]]; do
+            case "$1" in
+              --tag)            TAG="$2"; shift 2 ;;
+              --version-check)  VERSION_CHECK_ONLY=1; shift ;;
+              *) echo "Unknown arg: $1" >&2; exit 2 ;;
+            esac
+          done
+
+          # Use config.json in root directory
+          CONFIG_JSON="config.json"
+
+          if [[ ! -f "$CONFIG_JSON" ]]; then
+            echo "Error: config.json not found." >&2
+            exit 1
+          fi
+
+          if [[ "$VERSION_CHECK_ONLY" -eq 1 ]]; then
+            echo "OK: LibreLane ready."
+            exit 0
+          fi
+
+          if [[ -z "$TAG" ]]; then
+            TAG="ci-timing"
+          fi
+
+          echo "==> LibreLane  ·  tag=$TAG"
           echo "==> PDK_ROOT: $PDK_ROOT"
+          echo "==> Using config: $CONFIG_JSON"
 
-          # Always use the config.json we created
-          CONFIG_PATH="config.json"
-
-          echo "==> Using config: $CONFIG_PATH"
-
-          # Run LibreLane signoff
+          # Run LibreLane signoff with the correct image
           docker run --rm \
             -v $(pwd):/workspace \
             -v "$PDK_ROOT":/pdk \
@@ -103,7 +121,9 @@ jobs:
               --pdk-root /pdk \
               --run-tag "$TAG" \
               --docker-no-tty \
-              "$CONFIG_PATH"
+              "$CONFIG_JSON"
+
+          echo "==> Done. Reports under runs/$TAG/reports/"
           EOF
           
           chmod +x scripts/run-librelane.sh
@@ -112,25 +132,7 @@ jobs:
       - name: Run LibreLane through signoff
         env:
           PDK_ROOT: /home/runner/.volare/pdks
-        run: |
-          export PDK_ROOT=/home/runner/.volare/pdks
-          
-          # Verify PDK exists
-          if [ ! -d "$PDK_ROOT/sky130A" ]; then
-            echo "⚠️  sky130A symlink not found, creating it..."
-            if [ -d "$PDK_ROOT/volare/sky130/versions/0fe599b2afb6708d281543108caf8310912f54af/sky130A" ]; then
-              ln -sf "$PDK_ROOT/volare/sky130/versions/0fe599b2afb6708d281543108caf8310912f54af/sky130A" "$PDK_ROOT/sky130A"
-            fi
-          fi
-          
-          # Verify config exists
-          if [ ! -f "config.json" ]; then
-            echo "❌ config.json not found!"
-            exit 1
-          fi
-          
-          # Run the script
-          ./scripts/run-librelane.sh ci-timing
+        run: ./scripts/run-librelane.sh --tag ci-timing
 
       - name: Extract WNS/WHS
         id: check
