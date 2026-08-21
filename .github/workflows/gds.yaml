@@ -22,11 +22,6 @@ jobs:
     needs: gds
     runs-on: ubuntu-24.04
     steps:
-      - name: checkout repo
-        uses: actions/checkout@v4
-        with:
-          submodules: recursive
-
       - name: Run Tiny Tapeout Precheck
         uses: TinyTapeout/tt-gds-action/precheck@ttsky25b
 
@@ -39,76 +34,14 @@ jobs:
         with:
           submodules: recursive
 
-      - name: Setup Python
-        uses: actions/setup-python@v5
-        with:
-          python-version: '3.11'
-
-      - name: Install cocotb and dependencies
-        run: |
-          pip install cocotb pytest
-
-      - name: GL test - Smoke Test
+      - name: GL test
         uses: TinyTapeout/tt-gds-action/gl_test@ttsky25b
-        with:
-          make_target: "smoke"
-        env:
-          PYTHONPATH: ${{ github.workspace }}:${{ github.workspace }}/test/top
-
-      - name: GL test - Clock Gate
-        uses: TinyTapeout/tt-gds-action/gl_test@ttsky25b
-        with:
-          make_target: "test-clock-gate"
-        env:
-          PYTHONPATH: ${{ github.workspace }}:${{ github.workspace }}/test/top
-
-      - name: GL test - Fault Injection
-        uses: TinyTapeout/tt-gds-action/gl_test@ttsky25b
-        with:
-          make_target: "fault"
-        env:
-          PYTHONPATH: ${{ github.workspace }}:${{ github.workspace }}/test/top
 
   viewer:
     needs: gds
     runs-on: ubuntu-24.04
     permissions:
-      pages: write
-      id-token: write
+      pages: write      # to deploy to Pages
+      id-token: write   # to verify the deployment originates from an appropriate source
     steps:
-      - name: checkout repo
-        uses: actions/checkout@v4
-        with:
-          submodules: recursive
-
-      - name: Setup Python
-        uses: actions/setup-python@v5
-        with:
-          python-version: '3.11'
-
-      - name: Install dependencies
-        run: |
-          pip install -r tt/requirements.txt || true
-          pip install gds3d klayout
-
-      - name: Generate Viewer
-        uses: TinyTapeout/tt-gds-action/viewer@ttsky25b
-
-      - name: Upload Pages Artifact
-        uses: actions/upload-pages-artifact@v3
-        with:
-          path: public/
-
-  deploy:
-    needs: viewer
-    runs-on: ubuntu-24.04
-    permissions:
-      pages: write
-      id-token: write
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
-    steps:
-      - name: Deploy to GitHub Pages
-        id: deployment
-        uses: actions/deploy-pages@v4
+      - uses: TinyTapeout/tt-gds-action/viewer@ttsky25b
