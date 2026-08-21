@@ -16,27 +16,36 @@ jobs:
       - name: Pull LibreLane image
         run: docker pull ghcr.io/librelane/librelane:3.0.10
 
-      - name: Install PDK using volare
+      - name: Install PDK using LibreLane
         run: |
           mkdir -p $HOME/.volare/pdks
           export PDK_ROOT=$HOME/.volare/pdks
           
-          # Use sh instead of bash (the container doesn't have bash)
+          # Use python3 -m librelane with the correct option
           docker run --rm \
             -v "$PDK_ROOT":/pdk \
             ghcr.io/librelane/librelane:3.0.10 \
-            /bin/sh -c "
-              pip install volare
-              volare enable --pdk sky130 --pdk-root /pdk
-            "
+            python3 -m librelane \
+              --pdk-root /pdk \
+              --ciel-pdk sky130 \
+              --docker-no-tty
           
           echo "PDK installed at: $PDK_ROOT"
           ls -la $PDK_ROOT || echo "PDK not found"
           
           if [ -d "$PDK_ROOT/sky130A" ]; then
             echo "✅ sky130A PDK installed successfully"
+            ls -la $PDK_ROOT/sky130A/ | head -10
           else
             echo "❌ sky130A PDK not found"
+            # Try alternative PDK name
+            if [ -d "$PDK_ROOT/sky130" ]; then
+              echo "✅ sky130 PDK found"
+              ls -la $PDK_ROOT/sky130/ | head -10
+            else
+              echo "No PDK found in $PDK_ROOT"
+              find $PDK_ROOT -type d 2>/dev/null | head -5 || echo "Empty PDK directory"
+            fi
           fi
 
       - name: Run LibreLane through signoff
@@ -46,15 +55,15 @@ jobs:
           export PDK_ROOT=/home/runner/.volare/pdks
           
           # Check if PDK exists before running
-          if [ ! -d "$PDK_ROOT/sky130A" ]; then
+          if [ ! -d "$PDK_ROOT/sky130A" ] && [ ! -d "$PDK_ROOT/sky130" ]; then
             echo "⚠️  PDK not found, attempting to install again..."
             docker run --rm \
               -v "$PDK_ROOT":/pdk \
               ghcr.io/librelane/librelane:3.0.10 \
-              /bin/sh -c "
-                pip install volare
-                volare enable --pdk sky130 --pdk-root /pdk
-              "
+              python3 -m librelane \
+                --pdk-root /pdk \
+                --ciel-pdk sky130 \
+                --docker-no-tty
           fi
           
           # Run LibreLane signoff
@@ -64,9 +73,10 @@ jobs:
             -e PDK_ROOT=/pdk \
             -w /workspace \
             ghcr.io/librelane/librelane:3.0.10 \
-            /bin/sh -c "
-              python3 -m librelane --pdk-root /pdk --tag ci-timing --docker-no-tty
-            "
+            python3 -m librelane \
+              --pdk-root /pdk \
+              --tag ci-timing \
+              --docker-no-tty
 
       - name: Extract WNS/WHS
         id: check
@@ -74,12 +84,16 @@ jobs:
           WNS="unknown"
           WHS="unknown"
           
+          echo "Searching for timing reports..."
+          
           # Try multiple possible report locations
           for report in \
             "runs/ci-timing/reports/signoff/sta-worst.rpt" \
             "runs/ci-timing/reports/sta-worst.rpt" \
             "runs/ci-timing/sta-worst.rpt" \
             "runs/ci-timing/results/final/sta-worst.rpt" \
+            "runs/ci-timing/logs/sta/sta-worst.rpt" \
+            "runs/ci-timing/results/sta/sta-worst.rpt" \
             $(find runs -name "sta-worst.rpt" 2>/dev/null); do
             if [ -f "$report" ]; then
               echo "Found timing report at: $report"
@@ -93,6 +107,12 @@ jobs:
               break
             fi
           done
+          
+          # If still unknown, try to find any timing data
+          if [ "$WNS" = "unknown" ]; then
+            echo "Looking for any timing-related files..."
+            find runs -name "*.rpt" -o -name "*.log" 2>/dev/null | head -10
+          fi
           
           echo "wns=${WNS:-unknown}" >> $GITHUB_OUTPUT
           echo "whs=${WHS:-unknown}" >> $GITHUB_OUTPUT
@@ -149,6 +169,8 @@ jobs:
             runs/**/*.rpt
             runs/**/*.log
             runs/**/*.json
+            runs/**/*.sdc
+            runs/**/*.spef
           retention-days: 30
           if-no-files-found: warn
 
@@ -163,18 +185,28 @@ jobs:
           echo ""
           echo "=== Runs directory contents ==="
           if [ -d "runs" ]; then
+            echo "Found runs directory:"
+            find runs -type d 2>/dev/null | head -20
+            echo ""
+            echo "Files in runs:"
             find runs -type f 2>/dev/null | head -30
           else
             echo "No runs directory found"
           fi
           echo ""
           echo "=== PDK location ==="
+          echo "PDK_ROOT: $HOME/.volare/pdks"
           ls -la $HOME/.volare/pdks 2>/dev/null || echo "PDK not found"
           if [ -d "$HOME/.volare/pdks/sky130A" ]; then
             echo "✅ sky130A PDK found"
             ls -la $HOME/.volare/pdks/sky130A/ | head -10
+          elif [ -d "$HOME/.volare/pdks/sky130" ]; then
+            echo "✅ sky130 PDK found"
+            ls -la $HOME/.volare/pdks/sky130/ | head -10
           else
-            echo "❌ sky130A PDK not found"
-            # Try to find any PDK
-            find $HOME/.volare/pdks -type d 2>/dev/null | head -10 || echo "No PDK directories found"
+            echo "❌ No PDK found"
+            find $HOME/.volare/pdks -type d 2>/dev/null | head -10 || echo "Empty directory"
           fi
+          echo ""
+          echo "=== Current directory structure ==="
+          find . -maxdepth 2 -type d 2>/dev/null | sort | head -20
