@@ -28,7 +28,9 @@ project:
     - "cm-hw-101"
     - "chipmango"
     - "chipfoundry"
-  tiles: "1x2"  # Moved inside project section
+
+# tiles should be at root level as a string, not under project
+tiles: "1x2"
 
 pinout:
   ui_in:
