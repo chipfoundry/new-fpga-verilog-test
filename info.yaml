@@ -22,6 +22,7 @@ project:
     - "clock_gate.v"
     - "axiom_shim.v"
     - "reset_synchroniser.v"
+    - "axiom_blackbox.v"
 
 # The pinout of your project
 pinout:
