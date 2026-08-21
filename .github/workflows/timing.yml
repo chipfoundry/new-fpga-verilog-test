@@ -21,13 +21,13 @@ jobs:
           mkdir -p $HOME/.volare/pdks
           export PDK_ROOT=$HOME/.volare/pdks
           
-          # Use python3 -m librelane to install PDK
+          # Use ciel-pdk to install PDK
           docker run --rm \
             -v "$PDK_ROOT":/pdk \
             -v $(pwd):/workspace \
             -w /workspace \
             ghcr.io/librelane/librelane:3.0.10 \
-            python3 -m librelane --install-pdk --pdk-root /pdk --no-tty
+            python3 -m librelane --ciel-pdk sky130A --pdk-root /pdk --no-tty
           
           echo "PDK installed at: $PDK_ROOT"
           ls -la $PDK_ROOT || echo "PDK not found"
@@ -53,10 +53,25 @@ jobs:
           WNS="unknown"
           WHS="unknown"
           
-          if [ -f "runs/ci-timing/reports/signoff/sta-worst.rpt" ]; then
-            WNS=$(grep -E "^slack" runs/ci-timing/reports/signoff/sta-worst.rpt | awk '{print $2}' | head -1)
-            WHS=$(grep -E "^slack" runs/ci-timing/reports/signoff/sta-best.rpt  | awk '{print $2}' | head -1)
-          fi
+          # Try multiple possible report locations
+          for report in \
+            "runs/ci-timing/reports/signoff/sta-worst.rpt" \
+            "runs/ci-timing/reports/sta-worst.rpt" \
+            "runs/ci-timing/sta-worst.rpt" \
+            "runs/ci-timing/results/final/sta-worst.rpt" \
+            $(find runs -name "sta-worst.rpt" 2>/dev/null); do
+            if [ -f "$report" ]; then
+              echo "Found timing report at: $report"
+              REPORT_DIR=$(dirname "$report")
+              WNS=$(grep -E "^slack" "$report" 2>/dev/null | head -1 | awk '{print $2}' | head -1)
+              
+              BEST_REPORT="${REPORT_DIR}/sta-best.rpt"
+              if [ -f "$BEST_REPORT" ]; then
+                WHS=$(grep -E "^slack" "$BEST_REPORT" 2>/dev/null | head -1 | awk '{print $2}' | head -1)
+              fi
+              break
+            fi
+          done
           
           echo "wns=${WNS:-unknown}" >> $GITHUB_OUTPUT
           echo "whs=${WHS:-unknown}" >> $GITHUB_OUTPUT
