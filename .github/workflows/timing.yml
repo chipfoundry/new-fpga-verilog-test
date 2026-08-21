@@ -13,30 +13,40 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Install Python and dependencies
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y python3-pip python3-venv git make
-          python3 -m pip install --upgrade pip
+      - name: Pull LibreLane image
+        run: docker pull ghcr.io/librelane/librelane:3.0.10
 
-      - name: Install OpenLane and PDK
+      - name: Install PDK using LibreLane
         run: |
-          # Install OpenLane
-          python3 -m pip install openlane
-          
-          # Create PDK directory
           mkdir -p $HOME/.volare/pdks
           export PDK_ROOT=$HOME/.volare/pdks
-          echo "PDK_ROOT=$PDK_ROOT" >> $GITHUB_ENV
           
-          # Use OpenLane to install PDK
-          python3 -m openlane --pdk-root $PDK_ROOT --install-pdk
+          # Use python3 -m librelane with the correct option
+          docker run --rm \
+            -v "$PDK_ROOT":/pdk \
+            ghcr.io/librelane/librelane:3.0.10 \
+            python3 -m librelane \
+              --pdk-root /pdk \
+              --ciel-pdk sky130 \
+              --docker-no-tty
           
           echo "PDK installed at: $PDK_ROOT"
           ls -la $PDK_ROOT || echo "PDK not found"
-
-      - name: Pull LibreLane image
-        run: docker pull ghcr.io/librelane/librelane:3.0.10
+          
+          if [ -d "$PDK_ROOT/sky130A" ]; then
+            echo " sky130A PDK installed successfully"
+            ls -la $PDK_ROOT/sky130A/ | head -10
+          else
+            echo " sky130A PDK not found"
+            # Try alternative PDK name
+            if [ -d "$PDK_ROOT/sky130" ]; then
+              echo " sky130 PDK found"
+              ls -la $PDK_ROOT/sky130/ | head -10
+            else
+              echo "No PDK found in $PDK_ROOT"
+              find $PDK_ROOT -type d 2>/dev/null | head -5 || echo "Empty PDK directory"
+            fi
+          fi
 
       - name: Run LibreLane through signoff
         env:
@@ -44,11 +54,16 @@ jobs:
         run: |
           export PDK_ROOT=/home/runner/.volare/pdks
           
-          # Verify PDK exists
-          if [ ! -d "$PDK_ROOT/sky130A" ]; then
-            echo "⚠️  PDK not found, trying alternative installation..."
-            # Try to install with openlane again
-            python3 -m openlane --pdk-root $PDK_ROOT --install-pdk
+          # Check if PDK exists before running
+          if [ ! -d "$PDK_ROOT/sky130A" ] && [ ! -d "$PDK_ROOT/sky130" ]; then
+            echo "  PDK not found, attempting to install again..."
+            docker run --rm \
+              -v "$PDK_ROOT":/pdk \
+              ghcr.io/librelane/librelane:3.0.10 \
+              python3 -m librelane \
+                --pdk-root /pdk \
+                --ciel-pdk sky130 \
+                --docker-no-tty
           fi
           
           # Run LibreLane signoff
@@ -129,16 +144,16 @@ jobs:
           print(f"Checking timing: WNS={wns}, WHS={whs}")
           
           if wns == "unknown" or whs == "unknown":
-              print(f"⚠️  Could not parse timing slacks", file=sys.stderr)
+              print(f"  Could not parse timing slacks", file=sys.stderr)
               sys.exit(1)
           
           try:
               if float(wns) < 0 or float(whs) < 0:
-                  print(f"❌ Final tag requires WNS>=0 and WHS>=0; got {wns} / {whs}", file=sys.stderr)
+                  print(f" Final tag requires WNS>=0 and WHS>=0; got {wns} / {whs}", file=sys.stderr)
                   sys.exit(1)
-              print(f"✅ Timing clean: WNS={wns}, WHS={whs}")
+              print(f" Timing clean: WNS={wns}, WHS={whs}")
           except ValueError:
-              print("❌ Could not parse timing slacks", file=sys.stderr)
+              print(" Could not parse timing slacks", file=sys.stderr)
               sys.exit(1)
           PY
         env:
@@ -183,15 +198,15 @@ jobs:
           echo "PDK_ROOT: $HOME/.volare/pdks"
           ls -la $HOME/.volare/pdks 2>/dev/null || echo "PDK not found"
           if [ -d "$HOME/.volare/pdks/sky130A" ]; then
-            echo "✅ sky130A PDK found"
+            echo " sky130A PDK found"
             ls -la $HOME/.volare/pdks/sky130A/ | head -10
           elif [ -d "$HOME/.volare/pdks/sky130" ]; then
-            echo "✅ sky130 PDK found"
+            echo " sky130 PDK found"
             ls -la $HOME/.volare/pdks/sky130/ | head -10
           else
-            echo "❌ No PDK found"
+            echo " No PDK found"
             find $HOME/.volare/pdks -type d 2>/dev/null | head -10 || echo "Empty directory"
           fi
           echo ""
-          echo "=== OpenLane version ==="
-          python3 -m openlane --version 2>/dev/null || echo "OpenLane not found"
+          echo "=== Current directory structure ==="
+          find . -maxdepth 2 -type d 2>/dev/null | sort | head -20
