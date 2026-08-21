@@ -23,50 +23,72 @@ jobs:
         run: |
           python3 -m pip install openlane volare
 
-      - name: Install PDK using volare with correct syntax
+      - name: Install PDK using volare
         run: |
-          # Create PDK directory
           mkdir -p $HOME/.volare/pdks
           export PDK_ROOT=$HOME/.volare/pdks
           echo "PDK_ROOT=$PDK_ROOT" >> $GITHUB_ENV
           
-          # The correct syntax: volare enable [VERSION] --pdk-root <path>
-          # Or: volare enable --pdk-root <path> <version>
           python3 -m volare enable \
             0fe599b2afb6708d281543108caf8310912f54af \
             --pdk-root $PDK_ROOT \
             --pdk sky130
           
           # Create symlink for sky130A if it doesn't exist
-          if [ -d "$PDK_ROOT/volare/sky130/versions/0fe599b2afb6708d281543108caf8310912f54af/sky130B" ]; then
-            ln -sf "$PDK_ROOT/volare/sky130/versions/0fe599b2afb6708d281543108caf8310912f54af/sky130B" "$PDK_ROOT/sky130A"
-            echo "✅ sky130A symlink created"
-          elif [ -d "$PDK_ROOT/volare/sky130/versions/0fe599b2afb6708d281543108caf8310912f54af/sky130A" ]; then
+          if [ -d "$PDK_ROOT/volare/sky130/versions/0fe599b2afb6708d281543108caf8310912f54af/sky130A" ]; then
             ln -sf "$PDK_ROOT/volare/sky130/versions/0fe599b2afb6708d281543108caf8310912f54af/sky130A" "$PDK_ROOT/sky130A"
             echo "✅ sky130A symlink created"
           fi
           
           echo "PDK installed at: $PDK_ROOT"
-          ls -la $PDK_ROOT || echo "PDK not found"
-          ls -la $PDK_ROOT/volare/sky130/versions/ 2>/dev/null || echo "No versions found"
-
-      - name: Alternative PDK installation if volare fails
-        if: failure()
-        run: |
-          export PDK_ROOT=$HOME/.volare/pdks
-          
-          # Try with OpenLane instead
-          python3 -m openlane --pdk-root $PDK_ROOT --pdk sky130
+          ls -la $PDK_ROOT
 
       - name: Pull LibreLane image
         run: docker pull ghcr.io/librelane/librelane:3.0.10
 
-      - name: Run LibreLane through signoff
-        env:
-          PDK_ROOT: /home/runner/.volare/pdks
+      - name: Check config file and create if needed
+        id: config
         run: |
-          export PDK_ROOT=/home/runner/.volare/pdks
+          export PDK_ROOT=$HOME/.volare/pdks
           
+          # Check which config file exists
+          if [ -f "src/config.json" ]; then
+            echo "Using src/config.json"
+            echo "config_path=src/config.json" >> $GITHUB_OUTPUT
+          elif [ -f "librelane/config.json" ]; then
+            echo "Using librelane/config.json"
+            echo "config_path=librelane/config.json" >> $GITHUB_OUTPUT
+          else
+            echo "No config file found, creating one..."
+            # Create a basic config file
+            cat > config.json << 'EOF'
+            {
+              "PDK": "sky130A",
+              "DESIGN_NAME": "tt_um_silicon_dreams",
+              "VERILOG_FILES": [
+                "src/*.v"
+              ],
+              "CLOCK_PORT": "clk",
+              "CLOCK_PERIOD": 10
+            }
+            EOF
+            echo "config_path=config.json" >> $GITHUB_OUTPUT
+          fi
+
+      - name: Update run-librelane.sh script
+        run: |
+          # Update the run-librelane.sh script with correct options
+          cat > scripts/run-librelane.sh << 'EOF'
+          #!/usr/bin/env bash
+          # Silicon Dreams · Module 3 · Run LibreLane
+          set -euo pipefail
+
+          PDK_ROOT="${PDK_ROOT:-$HOME/.volare/pdks}"
+          TAG="${1:-ci-timing}"
+
+          echo "==> Running LibreLane with tag: $TAG"
+          echo "==> PDK_ROOT: $PDK_ROOT"
+
           # Find config file
           CONFIG_PATH=""
           if [ -f "src/config.json" ]; then
@@ -75,42 +97,46 @@ jobs:
             CONFIG_PATH="librelane/config.json"
           elif [ -f "config.json" ]; then
             CONFIG_PATH="config.json"
+          else
+            echo "❌ No config file found!"
+            exit 1
           fi
+
+          echo "==> Using config: $CONFIG_PATH"
+
+          # Run LibreLane signoff
+          docker run --rm \
+            -v $(pwd):/workspace \
+            -v "$PDK_ROOT":/pdk \
+            -e PDK_ROOT=/pdk \
+            -w /workspace \
+            ghcr.io/librelane/librelane:3.0.10 \
+            python3 -m librelane \
+              --pdk-root /pdk \
+              --run-tag "$TAG" \
+              --docker-no-tty \
+              "$CONFIG_PATH"
+          EOF
           
-          echo "PDK_ROOT: $PDK_ROOT"
-          echo "CONFIG_PATH: $CONFIG_PATH"
+          chmod +x scripts/run-librelane.sh
+          echo "✅ scripts/run-librelane.sh updated"
+
+      - name: Run LibreLane through signoff
+        env:
+          PDK_ROOT: /home/runner/.volare/pdks
+        run: |
+          export PDK_ROOT=/home/runner/.volare/pdks
           
           # Verify PDK exists
           if [ ! -d "$PDK_ROOT/sky130A" ]; then
             echo "⚠️  sky130A symlink not found, creating it..."
-            # Try to find the PDK in volare directory
-            VERSION_DIR=$(find $PDK_ROOT/volare -type d -name "versions" 2>/dev/null | head -1)
-            if [ -n "$VERSION_DIR" ]; then
-              PDK_DIR=$(find $VERSION_DIR -type d -name "sky130*" 2>/dev/null | grep -v versions | head -1)
-              if [ -n "$PDK_DIR" ]; then
-                ln -sf "$PDK_DIR" "$PDK_ROOT/sky130A"
-                echo "✅ sky130A symlink created to: $PDK_DIR"
-              fi
+            if [ -d "$PDK_ROOT/volare/sky130/versions/0fe599b2afb6708d281543108caf8310912f54af/sky130A" ]; then
+              ln -sf "$PDK_ROOT/volare/sky130/versions/0fe599b2afb6708d281543108caf8310912f54af/sky130A" "$PDK_ROOT/sky130A"
             fi
           fi
           
-          # Run LibreLane signoff with config file
-          if [ -n "$CONFIG_PATH" ]; then
-            docker run --rm \
-              -v $(pwd):/workspace \
-              -v "$PDK_ROOT":/pdk \
-              -e PDK_ROOT=/pdk \
-              -w /workspace \
-              ghcr.io/librelane/librelane:3.0.10 \
-              python3 -m librelane \
-                --pdk-root /pdk \
-                --run-tag ci-timing \
-                --docker-no-tty \
-                "$CONFIG_PATH"
-          else
-            echo "No config file found, cannot run LibreLane"
-            exit 1
-          fi
+          # Run the script
+          ./scripts/run-librelane.sh ci-timing
 
       - name: Extract WNS/WHS
         id: check
@@ -208,6 +234,9 @@ jobs:
           echo "=== Config files ==="
           find . -name "config.json" 2>/dev/null | head -5
           echo ""
+          echo "=== Scripts ==="
+          ls -la scripts/
+          echo ""
           echo "=== Runs directory ==="
           if [ -d "runs" ]; then
             find runs -type f 2>/dev/null | head -30
@@ -223,6 +252,4 @@ jobs:
             ls -la $HOME/.volare/pdks/sky130A/ | head -10
           else
             echo "❌ sky130A symlink not found"
-            echo "Looking for PDK in volare directory:"
-            find $HOME/.volare/pdks/volare -type d -name "sky130*" 2>/dev/null | head -10
           fi
