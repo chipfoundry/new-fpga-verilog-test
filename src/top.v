@@ -43,14 +43,16 @@ module tt_um_silicon_dreams (
   assign axiom_rst = ~axiom_rst_n_sync;
 
   // ---------------------------------------------------------------------------
-  // Input decoding
+  // Input decoding (matching info.yaml pinout)
   // ---------------------------------------------------------------------------
   wire       request_strobe       = ui_in[0];
   wire [3:0] requested_floor      = ui_in[4:1];
   wire       priority_override    = ui_in[5];
   wire       axiom_enable         = ui_in[6];
+  wire       debug_probe_select   = ui_in[7];  // global_test_mode
+
+  // Bidirectional inputs
   wire       fault_inject_enable  = uio_in[0];
-  wire       global_test_mode     = ui_in[7];
 
   // ---------------------------------------------------------------------------
   // Elevator
@@ -139,25 +141,46 @@ module tt_um_silicon_dreams (
   );
 
   // ---------------------------------------------------------------------------
-  // Output pad assignments
+  // Output pad assignments (matching info.yaml pinout)
   // ---------------------------------------------------------------------------
+  // uo_out[7:0] mapping:
+  // [7] = door_open
+  // [6:4] = elevator_state
+  // [3:0] = current_floor
   assign uo_out = { 
-    door_open,           // [7]
-    elevator_state,      // [6:4]
-    current_floor        // [3:0]
+    door_open,           // uo[7]
+    elevator_state[2],   // uo[6]
+    elevator_state[1],   // uo[5]
+    elevator_state[0],   // uo[4]
+    current_floor[3],    // uo[3]
+    current_floor[2],    // uo[2]
+    current_floor[1],    // uo[1]
+    current_floor[0]     // uo[0]
   };
 
+  // uio_out[7:0] mapping:
+  // [7] = error_led (elevator_error_led)
+  // [6] = clock_gate_active
+  // [5] = axiom_misbehaviour_led
+  // [4] = arbiter_grant_axiom
+  // [3] = arbiter_grant_elevator
+  // [2] = reserved
+  // [1] = reserved
+  // [0] = reserved (input only)
   assign uio_out = { 
-    elevator_error_led,  // [7]
-    2'b00,               // [6:5] reserved
-    axiom_mstrobe_led,   // [4]
-    clock_gate_active,   // [3] ← 1 = gated, 0 = active
-    grant_axiom,         // [2]
-    grant_elev,          // [1]
-    1'b0                 // [0] input
+    elevator_error_led,  // uio[7] - error_led
+    clock_gate_active,   // uio[6] - clock_gate_active
+    axiom_mstrobe_led,   // uio[5] - axiom_misbehaviour_led
+    grant_axiom,         // uio[4] - arbiter_grant_axiom
+    grant_elev,          // uio[3] - arbiter_grant_elevator
+    1'b0,                // uio[2] - reserved
+    1'b0,                // uio[1] - reserved
+    1'b0                 // uio[0] - reserved (input only)
   };
 
-  assign uio_oe = 8'b1111_1110;
+  // uio_oe[7:0] mapping:
+  // All outputs except uio[0] which is input only
+  assign uio_oe = 8'b1111_1110;  // uio[0] is input (0), all others are output (1)
 
   /* verilator lint_off UNUSED */
   wire _unused = &{1'b0, uio_in[7:1], ena, axiom_resp_out};
