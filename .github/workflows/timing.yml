@@ -22,14 +22,12 @@ jobs:
           export PDK_ROOT=$HOME/.volare/pdks
           echo "PDK_ROOT=$PDK_ROOT" >> $GITHUB_ENV
           
-          # Use the correct image and volare command
-          docker run --rm \
-            -v "$PDK_ROOT":/pdk \
-            ghcr.io/librelane/librelane:3.0.10 \
-            /bin/sh -c "
-              python3 -m pip install volare
-              python3 -m volare enable --pdk sky130 --pdk-root /pdk
-            "
+          # Use OpenLane on the host to install PDK instead of inside container
+          python3 -m pip install --upgrade pip
+          python3 -m pip install openlane
+          
+          # Install PDK using OpenLane
+          python3 -m openlane --pdk-root $PDK_ROOT --install-pdk
           
           echo "PDK installed at: $PDK_ROOT"
           ls -la $PDK_ROOT || echo "PDK not found"
@@ -38,10 +36,6 @@ jobs:
             echo "✅ sky130A PDK installed successfully"
           else
             echo "❌ sky130A PDK not found"
-            # Try alternative
-            if [ -d "$PDK_ROOT/sky130" ]; then
-              echo "✅ sky130 PDK found"
-            fi
           fi
 
       - name: Run LibreLane through signoff
@@ -49,6 +43,12 @@ jobs:
           PDK_ROOT: /home/runner/.volare/pdks
         run: |
           export PDK_ROOT=/home/runner/.volare/pdks
+          
+          # Verify PDK exists
+          if [ ! -d "$PDK_ROOT/sky130A" ]; then
+            echo "⚠️  PDK not found, installing with OpenLane..."
+            python3 -m openlane --pdk-root $PDK_ROOT --install-pdk
+          fi
           
           # Find config file
           CONFIG_PATH=""
@@ -58,8 +58,6 @@ jobs:
             CONFIG_PATH="librelane/config.json"
           elif [ -f "config.json" ]; then
             CONFIG_PATH="config.json"
-          else
-            echo "⚠️  No config file found, using default"
           fi
           
           echo "PDK_ROOT: $PDK_ROOT"
@@ -192,4 +190,11 @@ jobs:
           fi
           echo ""
           echo "=== PDK location ==="
+          echo "PDK_ROOT: $HOME/.volare/pdks"
           ls -la $HOME/.volare/pdks 2>/dev/null || echo "PDK not found"
+          if [ -d "$HOME/.volare/pdks/sky130A" ]; then
+            echo "✅ sky130A PDK found"
+            ls -la $HOME/.volare/pdks/sky130A/ | head -10
+          else
+            echo "❌ PDK not found"
+          fi
