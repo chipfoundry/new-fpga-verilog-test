@@ -19,31 +19,61 @@ jobs:
       - name: Install PDK
         run: |
           mkdir -p $HOME/.volare/pdks
-          ./scripts/install-pdk.sh
+          export PDK_ROOT=$HOME/.volare/pdks
+          
+          # Use the correct image directly with volare
+          docker run --rm \
+            -v "$PDK_ROOT":/pdk \
+            ghcr.io/librelane/librelane:3.0.10 \
+            volare enable sky130A --pdk-root /pdk
+          
+          echo "PDK installed at: $PDK_ROOT"
+          ls -la $PDK_ROOT || echo "PDK not found"
 
       - name: Run LibreLane through signoff
         env:
           PDK_ROOT: /home/runner/.volare/pdks
-        run: ./scripts/run-librelane.sh --tag ci-timing
+        run: |
+          export PDK_ROOT=/home/runner/.volare/pdks
+          
+          # Run LibreLane signoff using the correct image
+          docker run --rm \
+            -v $(pwd):/workspace \
+            -v "$PDK_ROOT":/pdk \
+            -e PDK_ROOT=/pdk \
+            -w /workspace \
+            ghcr.io/librelane/librelane:3.0.10 \
+            ./scripts/run-librelane.sh --tag ci-timing
 
       - name: Extract WNS/WHS
         id: check
         run: |
-          WNS=$(grep -E "^slack" runs/ci-timing/reports/signoff/sta-worst.rpt | awk '{print $2}' | head -1)
-          WHS=$(grep -E "^slack" runs/ci-timing/reports/signoff/sta-best.rpt  | awk '{print $2}' | head -1)
+          WNS="unknown"
+          WHS="unknown"
+          
+          if [ -f "runs/ci-timing/reports/signoff/sta-worst.rpt" ]; then
+            WNS=$(grep -E "^slack" runs/ci-timing/reports/signoff/sta-worst.rpt | awk '{print $2}' | head -1)
+            WHS=$(grep -E "^slack" runs/ci-timing/reports/signoff/sta-best.rpt  | awk '{print $2}' | head -1)
+          fi
+          
           echo "wns=${WNS:-unknown}" >> $GITHUB_OUTPUT
           echo "whs=${WHS:-unknown}" >> $GITHUB_OUTPUT
+          echo "Timing results: WNS=${WNS:-unknown}, WHS=${WHS:-unknown}"
 
       - name: POST metrics to ChipFoundry grader
         if: always()
         env:
           CHIPFOUNDRY_TOKEN: ${{ secrets.CHIPFOUNDRY_TOKEN }}
         run: |
-          curl -fsS -X POST \
-            -H "Authorization: Bearer $CHIPFOUNDRY_TOKEN" \
-            -H "Content-Type: application/json" \
-            -d "{\"workflow\":\"timing\",\"tag\":\"${GITHUB_REF_NAME}\",\"sha\":\"${GITHUB_SHA}\",\"wns\":\"${{ steps.check.outputs.wns }}\",\"whs\":\"${{ steps.check.outputs.whs }}\"}" \
-            https://grader.chipfoundry.io/v1/silicon-dreams/m3 || true
+          if [ -n "$CHIPFOUNDRY_TOKEN" ]; then
+            curl -fsS -X POST \
+              -H "Authorization: Bearer $CHIPFOUNDRY_TOKEN" \
+              -H "Content-Type: application/json" \
+              -d "{\"workflow\":\"timing\",\"tag\":\"${GITHUB_REF_NAME}\",\"sha\":\"${GITHUB_SHA}\",\"wns\":\"${{ steps.check.outputs.wns }}\",\"whs\":\"${{ steps.check.outputs.whs }}\"}" \
+              https://grader.chipfoundry.io/v1/silicon-dreams/m3 || true
+          else
+            echo "CHIPFOUNDRY_TOKEN not set, skipping metrics post"
+          fi
 
       - name: Fail if final tag and timing not clean
         if: startsWith(github.ref, 'refs/tags/v') && endsWith(github.ref, '-final')
@@ -52,13 +82,53 @@ jobs:
           import os, sys
           wns = os.environ.get("WNS","unknown")
           whs = os.environ.get("WHS","unknown")
+          
+          print(f"Checking timing: WNS={wns}, WHS={whs}")
+          
+          if wns == "unknown" or whs == "unknown":
+              print(f"⚠️  Could not parse timing slacks", file=sys.stderr)
+              sys.exit(1)
+          
           try:
               if float(wns) < 0 or float(whs) < 0:
-                  print(f"Final tag requires WNS>=0 and WHS>=0; got {wns} / {whs}", file=sys.stderr)
+                  print(f"❌ Final tag requires WNS>=0 and WHS>=0; got {wns} / {whs}", file=sys.stderr)
                   sys.exit(1)
+              print(f"✅ Timing clean: WNS={wns}, WHS={whs}")
           except ValueError:
-              print("Could not parse timing slacks", file=sys.stderr); sys.exit(1)
+              print("❌ Could not parse timing slacks", file=sys.stderr)
+              sys.exit(1)
           PY
         env:
           WNS: ${{ steps.check.outputs.wns }}
           WHS: ${{ steps.check.outputs.whs }}
+
+      - name: Upload timing reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: timing-reports
+          path: |
+            runs/**/*.rpt
+            runs/**/*.log
+            runs/**/*.json
+          retention-days: 30
+          if-no-files-found: warn
+
+      - name: Debug - List directory structure
+        if: always()
+        run: |
+          echo "=== Workspace contents ==="
+          ls -la
+          echo ""
+          echo "=== Docker images ==="
+          docker images
+          echo ""
+          echo "=== Runs directory contents ==="
+          if [ -d "runs" ]; then
+            find runs -type f 2>/dev/null | head -30
+          else
+            echo "No runs directory found"
+          fi
+          echo ""
+          echo "=== PDK location ==="
+          ls -la $HOME/.volare/pdks 2>/dev/null || echo "PDK not found"
