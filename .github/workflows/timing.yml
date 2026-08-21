@@ -16,100 +16,111 @@ jobs:
       - name: Pull LibreLane image
         run: docker pull ghcr.io/librelane/librelane:3.0.10
 
-      - name: Locate LibreLane config file
-        id: locate
+      - name: Install PDK
         run: |
-          # Adjust/extend this list if your config lives somewhere else.
-          CANDIDATES=$(find . \
-            \( -iname "config.json" -o -iname "config.yaml" -o -iname "config.yml" \) \
-            -not -path "*/node_modules/*" -not -path "*/runs/*" 2>/dev/null)
-
-          if [ -z "$CANDIDATES" ]; then
-            echo "No LibreLane config.json/config.yaml found in the repo." >&2
-            exit 1
+          mkdir -p $HOME/.volare/pdks
+          export PDK_ROOT=$HOME/.volare/pdks
+          echo "PDK_ROOT=$PDK_ROOT" >> $GITHUB_ENV
+          
+          # Use the correct image and volare command
+          docker run --rm \
+            -v "$PDK_ROOT":/pdk \
+            ghcr.io/librelane/librelane:3.0.10 \
+            /bin/sh -c "
+              python3 -m pip install volare
+              python3 -m volare enable --pdk sky130 --pdk-root /pdk
+            "
+          
+          echo "PDK installed at: $PDK_ROOT"
+          ls -la $PDK_ROOT || echo "PDK not found"
+          
+          if [ -d "$PDK_ROOT/sky130A" ]; then
+            echo "✅ sky130A PDK installed successfully"
+          else
+            echo "❌ sky130A PDK not found"
+            # Try alternative
+            if [ -d "$PDK_ROOT/sky130" ]; then
+              echo "✅ sky130 PDK found"
+            fi
           fi
-
-          COUNT=$(echo "$CANDIDATES" | wc -l)
-          if [ "$COUNT" -gt 1 ]; then
-            echo "Multiple candidate config files found - pick the right one explicitly:" >&2
-            echo "$CANDIDATES" >&2
-            # Default to the first match; replace with an explicit path if this isn't right.
-          fi
-
-          CONFIG_PATH=$(echo "$CANDIDATES" | head -1)
-          echo "Using config: $CONFIG_PATH"
-          echo "config_path=$CONFIG_PATH" >> "$GITHUB_OUTPUT"
-
-      - name: Cache PDK
-        uses: actions/cache@v4
-        with:
-          path: ~/.volare/pdks
-          key: pdk-sky130-librelane-3.0.10
 
       - name: Run LibreLane through signoff
         env:
           PDK_ROOT: /home/runner/.volare/pdks
-          CONFIG_PATH: ${{ steps.locate.outputs.config_path }}
         run: |
-          mkdir -p "$PDK_ROOT"
-
-          # LibreLane auto-downloads/enables the pinned Sky130 build via Ciel
-          # into --pdk-root the first time a real flow runs - no separate
-          # "install PDK" step or --ciel-pdk flag exists.
-          docker run --rm \
-            -v $(pwd):/workspace \
-            -v "$PDK_ROOT":/pdk \
-            -w /workspace \
-            ghcr.io/librelane/librelane:3.0.10 \
-            python3 -m librelane \
-              --pdk-root /pdk \
-              --tag ci-timing \
-              --docker-no-tty \
-              "$CONFIG_PATH"
+          export PDK_ROOT=/home/runner/.volare/pdks
+          
+          # Find config file
+          CONFIG_PATH=""
+          if [ -f "src/config.json" ]; then
+            CONFIG_PATH="src/config.json"
+          elif [ -f "librelane/config.json" ]; then
+            CONFIG_PATH="librelane/config.json"
+          elif [ -f "config.json" ]; then
+            CONFIG_PATH="config.json"
+          else
+            echo "⚠️  No config file found, using default"
+          fi
+          
+          echo "PDK_ROOT: $PDK_ROOT"
+          echo "CONFIG_PATH: $CONFIG_PATH"
+          
+          # Run LibreLane signoff
+          if [ -n "$CONFIG_PATH" ]; then
+            docker run --rm \
+              -v $(pwd):/workspace \
+              -v "$PDK_ROOT":/pdk \
+              -e PDK_ROOT=/pdk \
+              -w /workspace \
+              ghcr.io/librelane/librelane:3.0.10 \
+              python3 -m librelane \
+                --pdk-root /pdk \
+                --run-tag ci-timing \
+                --docker-no-tty \
+                "$CONFIG_PATH"
+          else
+            docker run --rm \
+              -v $(pwd):/workspace \
+              -v "$PDK_ROOT":/pdk \
+              -e PDK_ROOT=/pdk \
+              -w /workspace \
+              ghcr.io/librelane/librelane:3.0.10 \
+              python3 -m librelane \
+                --pdk-root /pdk \
+                --run-tag ci-timing \
+                --docker-no-tty
+          fi
 
       - name: Extract WNS/WHS
         id: check
         run: |
           WNS="unknown"
           WHS="unknown"
-
-          echo "Searching for timing reports..."
-
-          REPORT=""
-          for candidate in \
+          
+          # Try multiple possible report locations
+          for report in \
             "runs/ci-timing/reports/signoff/sta-worst.rpt" \
             "runs/ci-timing/reports/sta-worst.rpt" \
             "runs/ci-timing/sta-worst.rpt" \
             "runs/ci-timing/results/final/sta-worst.rpt" \
             "runs/ci-timing/logs/sta/sta-worst.rpt" \
-            "runs/ci-timing/results/sta/sta-worst.rpt"; do
-            if [ -f "$candidate" ]; then
-              REPORT="$candidate"
+            "runs/ci-timing/results/sta/sta-worst.rpt" \
+            $(find runs -name "sta-worst.rpt" 2>/dev/null); do
+            if [ -f "$report" ]; then
+              echo "Found timing report at: $report"
+              REPORT_DIR=$(dirname "$report")
+              WNS=$(grep -E "^slack" "$report" 2>/dev/null | head -1 | awk '{print $2}' | head -1)
+              
+              BEST_REPORT="${REPORT_DIR}/sta-best.rpt"
+              if [ -f "$BEST_REPORT" ]; then
+                WHS=$(grep -E "^slack" "$BEST_REPORT" 2>/dev/null | head -1 | awk '{print $2}' | head -1)
+              fi
               break
             fi
           done
-
-          if [ -z "$REPORT" ]; then
-            REPORT=$(find runs -name "sta-worst.rpt" 2>/dev/null | head -1)
-          fi
-
-          if [ -n "$REPORT" ] && [ -f "$REPORT" ]; then
-            echo "Found timing report at: $REPORT"
-            REPORT_DIR=$(dirname "$REPORT")
-            WNS=$(grep -E "^slack" "$REPORT" 2>/dev/null | head -1 | awk '{print $2}')
-
-            BEST_REPORT="${REPORT_DIR}/sta-best.rpt"
-            if [ -f "$BEST_REPORT" ]; then
-              WHS=$(grep -E "^slack" "$BEST_REPORT" 2>/dev/null | head -1 | awk '{print $2}')
-            fi
-          else
-            echo "No sta-worst.rpt found. Listing available report/log files instead:"
-            find runs -name "*.rpt" -o -name "*.log" 2>/dev/null | head -20
-          fi
-
-          echo "wns=${WNS:-unknown}" >> "$GITHUB_OUTPUT"
-          echo "whs=${WHS:-unknown}" >> "$GITHUB_OUTPUT"
-          echo "Timing results: WNS=${WNS:-unknown}, WHS=${WHS:-unknown}"
+          
+          echo "wns=${WNS:-unknown}" >> $GITHUB_OUTPUT
+          echo "whs=${WHS:-unknown}" >> $GITHUB_OUTPUT
 
       - name: POST metrics to ChipFoundry grader
         if: always()
@@ -128,30 +139,26 @@ jobs:
 
       - name: Fail if final tag and timing not clean
         if: startsWith(github.ref, 'refs/tags/v') && endsWith(github.ref, '-final')
-        env:
-          WNS: ${{ steps.check.outputs.wns }}
-          WHS: ${{ steps.check.outputs.whs }}
         run: |
           python3 - <<'PY'
           import os, sys
-          wns = os.environ.get("WNS", "unknown")
-          whs = os.environ.get("WHS", "unknown")
-
-          print(f"Checking timing: WNS={wns}, WHS={whs}")
-
-          if wns == "unknown" or whs == "unknown":
-              print("Could not parse timing slacks", file=sys.stderr)
-              sys.exit(1)
-
+          wns = os.environ.get("WNS","unknown")
+          whs = os.environ.get("WHS","unknown")
           try:
+              if wns == "unknown" or whs == "unknown":
+                  print("Could not parse timing slacks", file=sys.stderr)
+                  sys.exit(1)
               if float(wns) < 0 or float(whs) < 0:
                   print(f"Final tag requires WNS>=0 and WHS>=0; got {wns} / {whs}", file=sys.stderr)
                   sys.exit(1)
-              print(f"Timing clean: WNS={wns}, WHS={whs}")
+              print(f"✅ Timing clean: WNS={wns}, WHS={whs}")
           except ValueError:
               print("Could not parse timing slacks", file=sys.stderr)
               sys.exit(1)
           PY
+        env:
+          WNS: ${{ steps.check.outputs.wns }}
+          WHS: ${{ steps.check.outputs.whs }}
 
       - name: Upload timing reports
         if: always()
@@ -162,8 +169,6 @@ jobs:
             runs/**/*.rpt
             runs/**/*.log
             runs/**/*.json
-            runs/**/*.sdc
-            runs/**/*.spef
           retention-days: 30
           if-no-files-found: warn
 
@@ -176,30 +181,15 @@ jobs:
           echo "=== Docker images ==="
           docker images
           echo ""
-          echo "=== Runs directory contents ==="
+          echo "=== Config files ==="
+          find . -name "config.json" 2>/dev/null | head -5
+          echo ""
+          echo "=== Runs directory ==="
           if [ -d "runs" ]; then
-            echo "Found runs directory:"
-            find runs -type d 2>/dev/null | head -20
-            echo ""
-            echo "Files in runs:"
             find runs -type f 2>/dev/null | head -30
           else
             echo "No runs directory found"
           fi
           echo ""
           echo "=== PDK location ==="
-          echo "PDK_ROOT: $HOME/.volare/pdks"
           ls -la $HOME/.volare/pdks 2>/dev/null || echo "PDK not found"
-          if [ -d "$HOME/.volare/pdks/sky130A" ]; then
-            echo "sky130A PDK found"
-            ls -la $HOME/.volare/pdks/sky130A/ | head -10
-          elif [ -d "$HOME/.volare/pdks/sky130" ]; then
-            echo "sky130 PDK found"
-            ls -la $HOME/.volare/pdks/sky130/ | head -10
-          else
-            echo "No PDK found"
-            find $HOME/.volare/pdks -type d 2>/dev/null | head -10 || echo "Empty directory"
-          fi
-          echo ""
-          echo "=== Current directory structure ==="
-          find . -maxdepth 2 -type d 2>/dev/null | sort | head -20
