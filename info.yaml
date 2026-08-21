@@ -28,9 +28,7 @@ project:
     - "cm-hw-101"
     - "chipmango"
     - "chipfoundry"
-
-# tiles should be at root level as a string, not under project
-tiles: "1x2"
+  tiles: "1x2"
 
 pinout:
   ui_in:
@@ -42,7 +40,7 @@ pinout:
     - "priority_override_req"
     - "axiom_enable"
     - "debug_probe_select"
-  uo_out:
+  ui_out:
     - "current_floor[0]"
     - "current_floor[1]"
     - "current_floor[2]"
@@ -51,16 +49,15 @@ pinout:
     - "state[1]"
     - "state[2]"
     - "door_open"
-  uio_in:
-    - "fault_inject_enable"
-  uio_out:
-    - "axiom_misbehaviour_led"
-    - "arbiter_grant_elevator"
-    - "arbiter_grant_axiom"
-    - "reserved"
-    - "reserved"
-    - "clock_gate_active"
-    - "error_led"
+  ui_oe:  # Bidirectional control for uio pins
+    - "fault_inject_enable"           # uio[0]
+    - "axiom_misbehaviour_led"        # uio[1]
+    - "arbiter_grant_elevator"        # uio[2]
+    - "arbiter_grant_axiom"           # uio[3]
+    - "reserved"                      # uio[4]
+    - "reserved"                      # uio[5]
+    - "clock_gate_active"             # uio[6]
+    - "error_led"                     # uio[7]
 
 flow:
   tool: "librelane"
