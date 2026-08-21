@@ -46,36 +46,36 @@ jobs:
       - name: Pull LibreLane image
         run: docker pull ghcr.io/librelane/librelane:3.0.10
 
-      - name: Check config file and create if needed
+      - name: Create proper config file
         id: config
         run: |
           export PDK_ROOT=$HOME/.volare/pdks
           
-          # Check which config file exists
-          if [ -f "src/config.json" ]; then
-            echo "Using src/config.json"
-            echo "config_path=src/config.json" >> $GITHUB_OUTPUT
-          elif [ -f "librelane/config.json" ]; then
-            echo "Using librelane/config.json"
-            echo "config_path=librelane/config.json" >> $GITHUB_OUTPUT
-          else
-            echo "No config file found, creating one..."
-            # Create a basic config file using echo
-            echo '{
-              "PDK": "sky130A",
-              "DESIGN_NAME": "tt_um_silicon_dreams",
-              "VERILOG_FILES": [
-                "src/*.v"
-              ],
-              "CLOCK_PORT": "clk",
-              "CLOCK_PERIOD": 10
-            }' > config.json
-            echo "config_path=config.json" >> $GITHUB_OUTPUT
-          fi
+          # Create a proper config file with all required variables
+          cat > config.json << 'EOF'
+          {
+            "PDK": "sky130A",
+            "DESIGN_NAME": "tt_um_silicon_dreams",
+            "VERILOG_FILES": [
+              "src/*.v"
+            ],
+            "CLOCK_PORT": "clk",
+            "CLOCK_PERIOD": 10,
+            "FP_PDN_MULTILAYER": false,
+            "FP_PDN_VPITCH": 25,
+            "FP_PDN_HPITCH": 25,
+            "FP_IO_VLENGTH": 4,
+            "FP_IO_HLENGTH": 4
+          }
+          EOF
+          
+          echo "Created config.json with required variables"
+          cat config.json
+          echo "config_path=config.json" >> $GITHUB_OUTPUT
 
       - name: Update run-librelane.sh script
         run: |
-          # Update the run-librelane.sh script with correct options
+          # Update the run-librelane.sh script with correct options and config path
           cat > scripts/run-librelane.sh << 'EOF'
           #!/usr/bin/env bash
           # Silicon Dreams · Module 3 · Run LibreLane
@@ -87,18 +87,8 @@ jobs:
           echo "==> Running LibreLane with tag: $TAG"
           echo "==> PDK_ROOT: $PDK_ROOT"
 
-          # Find config file
-          CONFIG_PATH=""
-          if [ -f "src/config.json" ]; then
-            CONFIG_PATH="src/config.json"
-          elif [ -f "librelane/config.json" ]; then
-            CONFIG_PATH="librelane/config.json"
-          elif [ -f "config.json" ]; then
-            CONFIG_PATH="config.json"
-          else
-            echo "❌ No config file found!"
-            exit 1
-          fi
+          # Always use the config.json we created
+          CONFIG_PATH="config.json"
 
           echo "==> Using config: $CONFIG_PATH"
 
@@ -131,6 +121,12 @@ jobs:
             if [ -d "$PDK_ROOT/volare/sky130/versions/0fe599b2afb6708d281543108caf8310912f54af/sky130A" ]; then
               ln -sf "$PDK_ROOT/volare/sky130/versions/0fe599b2afb6708d281543108caf8310912f54af/sky130A" "$PDK_ROOT/sky130A"
             fi
+          fi
+          
+          # Verify config exists
+          if [ ! -f "config.json" ]; then
+            echo "❌ config.json not found!"
+            exit 1
           fi
           
           # Run the script
