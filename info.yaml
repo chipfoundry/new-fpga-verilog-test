@@ -6,8 +6,14 @@ project:
   description:  "Multi-block elevator system with round-robin arbiter, clock gating, and AXIOM shim for ChipFoundry chipIgnite 2026-Q2 shuttle. CM-HW-101 Silicon Dreams - Module 3 Final Integration."
   language:     "Verilog"
   clock_hz:     100000000
+
+  # How many tiles your design occupies
   tiles: "1x2"
-  top_module:   "tt_um_silicon_dreams"
+
+  # Your top module name - must start with "tt_um_"
+  top_module:  "tt_um_silicon_dreams"
+
+  # List your project's source files here
   source_files:
     - "src/top.v"
     - "src/elevator.v"
@@ -17,33 +23,37 @@ project:
     - "src/axiom_shim.v"
     - "src/reset_sync.v"
 
-# Pinout directly at root level - NOT under 'pinout'
-ui[0]: "request_strobe"
-ui[1]: "requested_floor[0]"
-ui[2]: "requested_floor[1]"
-ui[3]: "requested_floor[2]"
-ui[4]: "requested_floor[3]"
-ui[5]: "priority_override_req"
-ui[6]: "axiom_enable"
-ui[7]: "debug_probe_select"
+# The pinout of your project
+pinout:
+  # Inputs
+  ui[0]: "request_strobe"
+  ui[1]: "requested_floor[0]"
+  ui[2]: "requested_floor[1]"
+  ui[3]: "requested_floor[2]"
+  ui[4]: "requested_floor[3]"
+  ui[5]: "priority_override_req"
+  ui[6]: "axiom_enable"
+  ui[7]: "debug_probe_select"
 
-uo[0]: "current_floor[0]"
-uo[1]: "current_floor[1]"
-uo[2]: "current_floor[2]"
-uo[3]: "current_floor[3]"
-uo[4]: "state[0]"
-uo[5]: "state[1]"
-uo[6]: "state[2]"
-uo[7]: "door_open"
+  # Outputs
+  uo[0]: "current_floor[0]"
+  uo[1]: "current_floor[1]"
+  uo[2]: "current_floor[2]"
+  uo[3]: "current_floor[3]"
+  uo[4]: "state[0]"
+  uo[5]: "state[1]"
+  uo[6]: "state[2]"
+  uo[7]: "door_open"
 
-uio[0]: "fault_inject_enable"
-uio[1]: "arbiter_grant_elevator"
-uio[2]: "arbiter_grant_axiom"
-uio[3]: "clock_gate_active"
-uio[4]: "axiom_misbehaviour_led"
-uio[5]: "reserved"
-uio[6]: "reserved"
-uio[7]: "error_led"
+  # Bidirectional pins
+  uio[0]: "fault_inject_enable"
+  uio[1]: "arbiter_grant_elevator"
+  uio[2]: "arbiter_grant_axiom"
+  uio[3]: "clock_gate_active"
+  uio[4]: "axiom_misbehaviour_led"
+  uio[5]: "reserved"
+  uio[6]: "reserved"
+  uio[7]: "error_led"
 
 # Do not change!
 yaml_version: 6
