@@ -1,11 +1,11 @@
 # Tiny Tapeout project information
 project:
-  title:        "Silicon Dreams Elevator Controller"
+  title:        "Silicon Dreams M3"  # Shortened to ≤23 chars
   author:       "ChipMango"
   discord:      "@chipmango"
   description:  "Multi-block elevator system with round-robin arbiter, clock gating, and AXIOM shim for ChipFoundry chipIgnite 2026-Q2 shuttle. CM-HW-101 Silicon Dreams - Module 3 Final Integration."
   language:     "Verilog"
-  clock_hz:     100000000
+  clock_hz:     12000000  # Changed to 12 MHz (within UF2 auto-clocking limit)
 
   # How many tiles your design occupies
   tiles: "1x2"
