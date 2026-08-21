@@ -12,51 +12,11 @@ jobs:
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
+        with:
+          submodules: recursive
 
-      - name: Pull LibreLane image
-        run: |
-          # Try different LibreLane image tags
-          docker pull efabless/librelane:latest || \
-          docker pull efabless/librelane:2025.04.02 || \
-          docker pull efabless/librelane:2025.03.31 || \
-          docker pull efabless/librelane:2025.03.27 || \
-          docker pull efabless/librelane:2025.03.24 || \
-          docker pull efabless/librelane:2025.03.20 || \
-          docker pull efabless/librelane:2025.03.17 || \
-          docker pull efabless/librelane:2025.03.13 || \
-          docker pull ghcr.io/efabless/librelane:latest || \
-          echo "No LibreLane image found"
-
-      - name: Install PDK
-        run: |
-          mkdir -p $HOME/.volare/pdks
-          ./scripts/install-pdk.sh
-
-      - name: Run LibreLane through signoff
-        env:
-          PDK_ROOT: /home/runner/.volare/pdks
-        run: |
-          # Check if LibreLane Docker image is available
-          if docker images --format "{{.Repository}}:{{.Tag}}" | grep -q "librelane"; then
-            echo "Running LibreLane with Docker..."
-            docker run --rm \
-              -v $(pwd):/workspace \
-              -v $HOME/.volare/pdks:/home/runner/.volare/pdks \
-              -e PDK_ROOT=/home/runner/.volare/pdks \
-              -e USER=$(whoami) \
-              -e HOME=/home/runner \
-              efabless/librelane:latest \
-              /bin/bash -c "
-                cd /workspace && \
-                export PDK_ROOT=/home/runner/.volare/pdks && \
-                ./scripts/run-librelane.sh --tag ci-timing || echo 'LibreLane run completed'
-              "
-          else
-            echo "No LibreLane Docker image available, trying native installation..."
-            # Try to install LibreLane natively if possible
-            pip3 install librelane || pip install librelane || echo "Could not install LibreLane"
-            librelane --pdk-root $PDK_ROOT --tag ci-timing || echo "LibreLane native run attempted"
-          fi
+      - name: Run timing analysis
+        uses: TinyTapeout/tt-gds-action/timing@ttsky25b
 
       - name: Extract WNS/WHS
         id: check
@@ -64,26 +24,45 @@ jobs:
           WNS="unknown"
           WHS="unknown"
           
-          # Look for STA reports in various locations
+          echo "Searching for timing reports..."
+          
+          # Try to find STA reports in various locations
           for report in \
             "runs/ci-timing/reports/signoff/sta-worst.rpt" \
             "runs/ci-timing/reports/sta-worst.rpt" \
             "runs/ci-timing/sta-worst.rpt" \
             "runs/ci-timing/results/final/sta-worst.rpt" \
-            "runs/ci-timing/logs/sta/sta-worst.rpt" \
             "runs/ci-timing/results/sta/sta-worst.rpt" \
+            "runs/ci-timing/logs/sta/sta-worst.rpt" \
+            "runs/ci-timing/reports/final/sta-worst.rpt" \
             $(find runs -name "sta-worst.rpt" 2>/dev/null); do
             if [ -f "$report" ]; then
               echo "Found timing report at: $report"
               REPORT_DIR=$(dirname "$report")
               
               # Extract WNS from worst-case report
-              WNS=$(grep -E "^slack" "$report" 2>/dev/null | head -1 | awk '{print $2}' | head -1)
+              WNS=$(grep -E "slack|wns" "$report" 2>/dev/null | head -1 | awk '{print $2}' | head -1)
               
               # Look for best-case report
               BEST_REPORT="${REPORT_DIR}/sta-best.rpt"
               if [ -f "$BEST_REPORT" ]; then
-                WHS=$(grep -E "^slack" "$BEST_REPORT" 2>/dev/null | head -1 | awk '{print $2}' | head -1)
+                WHS=$(grep -E "slack|whs" "$BEST_REPORT" 2>/dev/null | head -1 | awk '{print $2}' | head -1)
+              else
+                # Try alternative best-case report locations
+                for alt_best in \
+                  "${REPORT_DIR}/sta-best.rpt" \
+                  "${REPORT_DIR}/../sta-best.rpt" \
+                  "${REPORT_DIR}/../../sta-best.rpt" \
+                  "${REPORT_DIR}/../../reports/sta-best.rpt" \
+                  "${REPORT_DIR}/../sta-best.rpt" \
+                  "${REPORT_DIR}/../signoff/sta-best.rpt"; do
+                  if [ -f "$alt_best" ]; then
+                    WHS=$(grep -E "slack|whs" "$alt_best" 2>/dev/null | head -1 | awk '{print $2}' | head -1)
+                    if [ -n "$WHS" ] && [ "$WHS" != "unknown" ]; then
+                      break
+                    fi
+                  fi
+                done
               fi
               
               # If we found values, break out of the loop
@@ -93,10 +72,18 @@ jobs:
             fi
           done
           
+          # If still unknown, try to find any STA report
+          if [ "$WNS" = "unknown" ]; then
+            echo "Looking for any STA reports..."
+            find . -name "*.sta.rpt" -o -name "*sta*.rpt" -o -name "*timing*.rpt" 2>/dev/null | head -10
+          fi
+          
           echo "wns=${WNS:-unknown}" >> $GITHUB_OUTPUT
           echo "whs=${WHS:-unknown}" >> $GITHUB_OUTPUT
           echo "WNS=${WNS:-unknown}" >> $GITHUB_ENV
           echo "WHS=${WHS:-unknown}" >> $GITHUB_ENV
+          
+          echo "Timing results: WNS=${WNS:-unknown}, WHS=${WHS:-unknown}"
 
       - name: POST metrics to ChipFoundry grader
         if: always()
@@ -104,6 +91,7 @@ jobs:
           CHIPFOUNDRY_TOKEN: ${{ secrets.CHIPFOUNDRY_TOKEN }}
         run: |
           if [ -n "$CHIPFOUNDRY_TOKEN" ]; then
+            echo "Posting metrics to ChipFoundry grader..."
             curl -fsS -X POST \
               -H "Authorization: Bearer $CHIPFOUNDRY_TOKEN" \
               -H "Content-Type: application/json" \
@@ -131,12 +119,18 @@ jobs:
           try:
               wns_val = float(wns)
               whs_val = float(whs)
+              
+              print(f"WNS: {wns_val}, WHS: {whs_val}")
+              
               if wns_val < 0 or whs_val < 0:
                   print(f"❌ Final tag requires WNS>=0 and WHS>=0; got {wns_val} / {whs_val}", file=sys.stderr)
                   sys.exit(1)
+              
               print(f"✅ Timing clean: WNS={wns_val}, WHS={whs_val}")
+              
           except ValueError as e:
               print(f"❌ Could not parse timing slacks: {e}", file=sys.stderr)
+              print(f"Raw values: WNS='{wns}', WHS='{whs}'", file=sys.stderr)
               sys.exit(1)
           PY
         env:
@@ -151,6 +145,10 @@ jobs:
           path: |
             runs/**/*.rpt
             runs/**/*.log
+            runs/**/*.json
+            runs/**/*.sdc
+            runs/**/*.spef
+            runs/**/*.v
             **/sta-*.rpt
             **/timing*.rpt
           retention-days: 30
@@ -163,10 +161,30 @@ jobs:
           ls -la
           echo ""
           echo "=== Runs directory contents ==="
-          find runs -type f 2>/dev/null | head -30 || echo "No runs directory found"
+          if [ -d "runs" ]; then
+            find runs -type f 2>/dev/null | head -50 || echo "No files in runs"
+          else
+            echo "No runs directory found"
+          fi
           echo ""
           echo "=== Any report files ==="
           find . -name "*.rpt" 2>/dev/null | head -20 || echo "No .rpt files found"
           echo ""
-          echo "=== Directory structure ==="
-          tree -L 3 2>/dev/null || find . -maxdepth 3 -type d 2>/dev/null
+          echo "=== Any STA related files ==="
+          find . -name "*sta*" -o -name "*timing*" 2>/dev/null | head -20 || echo "No STA files found"
+          echo ""
+          echo "=== Directory tree (3 levels) ==="
+          find . -maxdepth 3 -type d 2>/dev/null | sort || echo "No directories found"
+          echo ""
+          echo "=== Contents of runs directory if exists ==="
+          if [ -d "runs" ]; then
+            ls -la runs/
+            if [ -d "runs/ci-timing" ]; then
+              echo "=== runs/ci-timing contents ==="
+              ls -la runs/ci-timing/
+              if [ -d "runs/ci-timing/reports" ]; then
+                echo "=== runs/ci-timing/reports contents ==="
+                ls -la runs/ci-timing/reports/
+              fi
+            fi
+          fi
