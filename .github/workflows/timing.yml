@@ -48,30 +48,33 @@ jobs:
 
       - name: Create proper config file
         run: |
+          # Find all Verilog files
+          echo "Finding Verilog files..."
+          find . -name "*.v" -type f | head -20
+          
           # Create a proper config file with all required variables
           cat > config.json << 'EOF'
           {
             "PDK": "sky130A",
             "DESIGN_NAME": "tt_um_silicon_dreams",
             "VERILOG_FILES": [
-              "src/*.v"
+              "src/*.v",
+              "test/*.v"
             ],
             "CLOCK_PORT": "clk",
-            "CLOCK_PERIOD": 10,
-            "FP_PDN_MULTILAYER": false,
-            "FP_PDN_VPITCH": 25,
-            "FP_PDN_HPITCH": 25,
-            "FP_IO_VLENGTH": 4,
-            "FP_IO_HLENGTH": 4
+            "CLOCK_PERIOD": 10
           }
           EOF
           
           echo "Created config.json with required variables"
           cat config.json
 
-      - name: Update run-librelane.sh script
+      - name: Update run-librelane.sh script to use working image
         run: |
-          # Update the run-librelane.sh script with correct options and image
+          # Backup original script
+          cp scripts/run-librelane.sh scripts/run-librelane.sh.bak
+          
+          # Create updated script that uses the working image
           cat > scripts/run-librelane.sh << 'EOF'
           #!/usr/bin/env bash
           # Silicon Dreams · Module 3 · LibreLane wrapper.
@@ -223,6 +226,9 @@ jobs:
         run: |
           echo "=== Workspace contents ==="
           ls -la
+          echo ""
+          echo "=== Source files ==="
+          find . -name "*.v" -type f | head -20
           echo ""
           echo "=== Docker images ==="
           docker images
