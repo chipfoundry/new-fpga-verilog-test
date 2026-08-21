@@ -21,7 +21,7 @@ project:
     - "arbiter.v"
     - "clock_gate.v"
     - "axiom_shim.v"
-    - "reset_sync.v"
+    - "reset_synchroniser.v"
 
 # The pinout of your project
 pinout:
