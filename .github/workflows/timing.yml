@@ -16,18 +16,19 @@ jobs:
       - name: Pull LibreLane image
         run: docker pull ghcr.io/librelane/librelane:3.0.10
 
-      - name: Install PDK
+      - name: Install PDK using volare directly
         run: |
           mkdir -p $HOME/.volare/pdks
           export PDK_ROOT=$HOME/.volare/pdks
           
-          # Use ciel-pdk to install PDK
+          # Install volare in the container and use it directly
           docker run --rm \
             -v "$PDK_ROOT":/pdk \
-            -v $(pwd):/workspace \
-            -w /workspace \
             ghcr.io/librelane/librelane:3.0.10 \
-            python3 -m librelane --ciel-pdk sky130A --pdk-root /pdk --docker-no-tty
+            /bin/bash -c "
+              pip install volare
+              volare enable --pdk sky130 --pdk-root /pdk
+            "
           
           echo "PDK installed at: $PDK_ROOT"
           ls -la $PDK_ROOT || echo "PDK not found"
@@ -38,14 +39,16 @@ jobs:
         run: |
           export PDK_ROOT=/home/runner/.volare/pdks
           
-          # Run LibreLane signoff
+          # Run LibreLane signoff using the config file approach
           docker run --rm \
             -v $(pwd):/workspace \
             -v "$PDK_ROOT":/pdk \
             -e PDK_ROOT=/pdk \
             -w /workspace \
             ghcr.io/librelane/librelane:3.0.10 \
-            python3 -m librelane --pdk-root /pdk --tag ci-timing --docker-no-tty
+            /bin/bash -c "
+              python3 -m librelane --pdk-root /pdk --tag ci-timing --docker-no-tty
+            "
 
       - name: Extract WNS/WHS
         id: check
@@ -149,3 +152,8 @@ jobs:
           echo ""
           echo "=== PDK location ==="
           ls -la $HOME/.volare/pdks 2>/dev/null || echo "PDK not found"
+          if [ -d "$HOME/.volare/pdks/sky130A" ]; then
+            echo "✅ sky130A PDK found"
+          else
+            echo "❌ sky130A PDK not found"
+          fi
