@@ -1,14 +1,30 @@
-yaml_version: 6
+#
+# ChipFoundry chipIgnite shuttle metadata — Silicon Dreams Module 3.
+#
+# Learners replace `author` and `discord` before submission. All other
+# fields stay unchanged — they are enforced by the course grading CI.
+#
 
 project:
-  title: "Silicon Dreams Elevator Controller"
-  description: >
-    Multi-block elevator system with round-robin arbiter, clock gating,
-    and AXIOM shim for ChipFoundry chipIgnite 2026-Q2 shuttle.
-    CM-HW-101 Silicon Dreams - Module 3 Final Integration.
-  author: "ChipMango"
-  discord: "@chipmango"
-  top_module: "tt_um_silicon_dreams"
+  title:       "Silicon Dreams · Module 3 · The Summit"
+  description: >-
+    Tape-out finale. Integrates the M2 hardened elevator with a
+    round-robin arbiter, an ICG-based clock gate, and a defensive
+    shim around the adversarial AXIOM black-box IP. Hardens through
+    LibreLane 2025.04 for the ChipFoundry chipIgnite 2026-Q2 shuttle.
+    Final week of CM-HW-101 — ChipMango × ChipFoundry Silicon Dreams.
+  author:      "ChipMango"
+  discord:     "@chipmango"
+  language:    "Verilog"
+  clock_hz:    100000000
+  tags:
+    - course
+    - silicon-dreams
+    - tape-out
+    - chipignite
+    - sky130
+    - librelane
+  tiles: "1x2"
   source_files:
     - "src/top.v"
     - "src/elevator.v"
@@ -17,21 +33,9 @@ project:
     - "src/clock_gate.v"
     - "src/axiom_shim.v"
     - "src/reset_sync.v"
-  language: "verilog"
-  clock_hz: 100000000
-  version: "1.0.0"
-  tags:
-    - "course"
-    - "silicon-dreams"
-    - "elevator"
-    - "chipignite"
-    - "cm-hw-101"
-    - "chipmango"
-    - "chipfoundry"
-  tiles: "1x2"
 
 pinout:
-  ui_in:
+  ui:
     - "request_strobe"
     - "requested_floor[0]"
     - "requested_floor[1]"
@@ -40,7 +44,7 @@ pinout:
     - "priority_override_req"
     - "axiom_enable"
     - "debug_probe_select"
-  ui_out:
+  uo:
     - "current_floor[0]"
     - "current_floor[1]"
     - "current_floor[2]"
@@ -49,27 +53,27 @@ pinout:
     - "state[1]"
     - "state[2]"
     - "door_open"
-  ui_oe:  # Bidirectional control for uio pins
-    - "fault_inject_enable"           # uio[0]
-    - "axiom_misbehaviour_led"        # uio[1]
-    - "arbiter_grant_elevator"        # uio[2]
-    - "arbiter_grant_axiom"           # uio[3]
-    - "reserved"                      # uio[4]
-    - "reserved"                      # uio[5]
-    - "clock_gate_active"             # uio[6]
-    - "error_led"                     # uio[7]
+  uio:
+    - "fault_inject_enable"
+    - "axiom_misbehaviour_led"
+    - "arbiter_grant_elevator"
+    - "arbiter_grant_axiom"
+    - "reserved"
+    - "reserved"
+    - "clock_gate_active"
+    - "error_led"
 
 flow:
-  tool: "librelane"
+  tool:    "librelane"
   version: "2025.04"
-  pdk: "sky130A"
-  scl: "sky130_fd_sc_hd"
+  pdk:     "sky130A"
+  scl:     "sky130_fd_sc_hd"
   die_area_um:
-    width: 161
+    width:  161
     height: 225
 
 course:
-  code: "CM-HW-101"
-  module: "M3"
-  cohort: "2026-spring"
-  partners: ["ChipMango", "ChipFoundry"]
+  code:        "CM-HW-101"
+  module:      "M3"
+  cohort:      "2026-spring"
+  partners:    ["ChipMango", "ChipFoundry"]
