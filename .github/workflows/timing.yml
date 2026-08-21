@@ -12,195 +12,38 @@ jobs:
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
-        with:
-          submodules: recursive
 
-      - name: Install system dependencies
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y \
-            build-essential \
-            python3 \
-            python3-venv \
-            python3-pip \
-            python3-tk \
-            curl \
-            make \
-            git \
-            ca-certificates \
-            gnupg \
-            lsb-release
+      - name: Pull LibreLane image
+        run: docker pull ghcr.io/librelane/librelane:latest
 
-      - name: Install Docker
-        run: |
-          # Remove old installations
-          sudo apt-get remove -y docker docker-engine docker.io containerd runc || true
-          
-          # Install Docker requirements
-          sudo apt-get update
-          sudo apt-get install -y ca-certificates curl gnupg lsb-release
-          
-          # Add Docker's official GPG key
-          sudo mkdir -p /etc/apt/keyrings
-          curl -fsSL https://download.docker.com/linux/ubuntu/gpg | sudo gpg --dearmor -o /etc/apt/keyrings/docker.gpg
-          
-          # Add Docker repository
-          echo \
-            "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.gpg] https://download.docker.com/linux/ubuntu \
-            $(lsb_release -cs) stable" | sudo tee /etc/apt/sources.list.d/docker.list > /dev/null
-          
-          # Update and install Docker
-          sudo apt-get update
-          sudo apt-get install -y docker-ce docker-ce-cli containerd.io docker-compose-plugin
-          
-          # Add runner to docker group
-          sudo groupadd docker || true
-          sudo usermod -aG docker $USER
-          
-          # Start Docker service
-          sudo systemctl start docker
-          sudo systemctl enable docker
-
-      - name: Verify Docker installation
-        run: |
-          # Use newgrp to apply group changes without reboot
-          newgrp docker <<EOF
-          docker --version
-          docker run hello-world
-          EOF
-
-      - name: Install LibreLane
-        run: |
-          # Install LibreLane using pip
-          python3 -m pip install --upgrade pip
-          python3 -m pip install librelane
-          
-          # Verify installation
-          python3 -m pip show librelane
-
-      - name: Run LibreLane smoke test
-        run: |
-          # Run smoke test to verify LibreLane installation
-          newgrp docker <<EOF
-          python3 -m librelane --dockerized --smoke-test
-          EOF
-
-      - name: Install PDK using LibreLane
+      - name: Install PDK
         run: |
           mkdir -p $HOME/.volare/pdks
-          
-          # Set PDK_ROOT environment variable
-          export PDK_ROOT=$HOME/.volare/pdks
-          echo "PDK_ROOT=$PDK_ROOT" >> $GITHUB_ENV
-          
-          # Use LibreLane to install PDK
-          newgrp docker <<EOF
-          export PDK_ROOT=$HOME/.volare/pdks
-          python3 -m librelane --dockerized --pdk-root $PDK_ROOT --install-pdk
-          EOF
-          
-          echo "PDK installed at: $PDK_ROOT"
-          ls -la $PDK_ROOT || echo "PDK installation failed"
+          ./scripts/install-pdk.sh
 
-      - name: Run LibreLane timing analysis
+      - name: Run LibreLane through signoff
         env:
           PDK_ROOT: /home/runner/.volare/pdks
-        run: |
-          export PDK_ROOT=/home/runner/.volare/pdks
-          cd $GITHUB_WORKSPACE
-          
-          echo "Starting LibreLane timing analysis..."
-          echo "PDK_ROOT: $PDK_ROOT"
-          
-          # Run LibreLane timing analysis
-          newgrp docker <<EOF
-          export PDK_ROOT=/home/runner/.volare/pdks
-          cd $GITHUB_WORKSPACE
-          python3 -m librelane --dockerized --pdk-root $PDK_ROOT --tag ci-timing
-          EOF
+        run: ./scripts/run-librelane.sh --tag ci-timing
 
       - name: Extract WNS/WHS
         id: check
         run: |
-          WNS="unknown"
-          WHS="unknown"
-          
-          echo "Searching for timing reports..."
-          
-          # Look for STA reports in various locations
-          for report in \
-            "runs/ci-timing/reports/signoff/sta-worst.rpt" \
-            "runs/ci-timing/reports/sta-worst.rpt" \
-            "runs/ci-timing/sta-worst.rpt" \
-            "runs/ci-timing/results/final/sta-worst.rpt" \
-            "runs/ci-timing/results/sta/sta-worst.rpt" \
-            "runs/ci-timing/logs/sta/sta-worst.rpt" \
-            "runs/ci-timing/reports/final/sta-worst.rpt" \
-            $(find runs -name "sta-worst.rpt" 2>/dev/null); do
-            if [ -f "$report" ]; then
-              echo "Found timing report at: $report"
-              REPORT_DIR=$(dirname "$report")
-              
-              # Extract WNS from worst-case report
-              WNS=$(grep -E "slack|wns" "$report" 2>/dev/null | head -1 | awk '{print $2}' | head -1)
-              
-              # Look for best-case report
-              BEST_REPORT="${REPORT_DIR}/sta-best.rpt"
-              if [ -f "$BEST_REPORT" ]; then
-                WHS=$(grep -E "slack|whs" "$BEST_REPORT" 2>/dev/null | head -1 | awk '{print $2}' | head -1)
-              else
-                # Try alternative best-case report locations
-                for alt_best in \
-                  "${REPORT_DIR}/sta-best.rpt" \
-                  "${REPORT_DIR}/../sta-best.rpt" \
-                  "${REPORT_DIR}/../../sta-best.rpt" \
-                  "${REPORT_DIR}/../../reports/sta-best.rpt" \
-                  "${REPORT_DIR}/../sta-best.rpt" \
-                  "${REPORT_DIR}/../signoff/sta-best.rpt"; do
-                  if [ -f "$alt_best" ]; then
-                    WHS=$(grep -E "slack|whs" "$alt_best" 2>/dev/null | head -1 | awk '{print $2}' | head -1)
-                    if [ -n "$WHS" ] && [ "$WHS" != "unknown" ]; then
-                      break
-                    fi
-                  fi
-                done
-              fi
-              
-              # If we found values, break out of the loop
-              if [ -n "$WNS" ] && [ "$WNS" != "unknown" ]; then
-                break
-              fi
-            fi
-          done
-          
-          # If still unknown, try to find any STA report
-          if [ "$WNS" = "unknown" ]; then
-            echo "Looking for any STA reports..."
-            find . -name "*.sta.rpt" -o -name "*sta*.rpt" -o -name "*timing*.rpt" 2>/dev/null | head -10
-          fi
-          
+          WNS=$(grep -E "^slack" runs/ci-timing/reports/signoff/sta-worst.rpt | awk '{print $2}' | head -1)
+          WHS=$(grep -E "^slack" runs/ci-timing/reports/signoff/sta-best.rpt  | awk '{print $2}' | head -1)
           echo "wns=${WNS:-unknown}" >> $GITHUB_OUTPUT
           echo "whs=${WHS:-unknown}" >> $GITHUB_OUTPUT
-          echo "WNS=${WNS:-unknown}" >> $GITHUB_ENV
-          echo "WHS=${WHS:-unknown}" >> $GITHUB_ENV
-          
-          echo "Timing results: WNS=${WNS:-unknown}, WHS=${WHS:-unknown}"
 
       - name: POST metrics to ChipFoundry grader
         if: always()
         env:
           CHIPFOUNDRY_TOKEN: ${{ secrets.CHIPFOUNDRY_TOKEN }}
         run: |
-          if [ -n "$CHIPFOUNDRY_TOKEN" ]; then
-            echo "Posting metrics to ChipFoundry grader..."
-            curl -fsS -X POST \
-              -H "Authorization: Bearer $CHIPFOUNDRY_TOKEN" \
-              -H "Content-Type: application/json" \
-              -d "{\"workflow\":\"timing\",\"tag\":\"${GITHUB_REF_NAME}\",\"sha\":\"${GITHUB_SHA}\",\"wns\":\"${{ steps.check.outputs.wns }}\",\"whs\":\"${{ steps.check.outputs.whs }}\"}" \
-              https://grader.chipfoundry.io/v1/silicon-dreams/m3 || true
-          else
-            echo "CHIPFOUNDRY_TOKEN not set, skipping metrics post"
-          fi
+          curl -fsS -X POST \
+            -H "Authorization: Bearer $CHIPFOUNDRY_TOKEN" \
+            -H "Content-Type: application/json" \
+            -d "{\"workflow\":\"timing\",\"tag\":\"${GITHUB_REF_NAME}\",\"sha\":\"${GITHUB_SHA}\",\"wns\":\"${{ steps.check.outputs.wns }}\",\"whs\":\"${{ steps.check.outputs.whs }}\"}" \
+            https://grader.chipfoundry.io/v1/silicon-dreams/m3 || true
 
       - name: Fail if final tag and timing not clean
         if: startsWith(github.ref, 'refs/tags/v') && endsWith(github.ref, '-final')
@@ -209,77 +52,13 @@ jobs:
           import os, sys
           wns = os.environ.get("WNS","unknown")
           whs = os.environ.get("WHS","unknown")
-          
-          print(f"Checking timing: WNS={wns}, WHS={whs}")
-          
-          if wns == "unknown" or whs == "unknown":
-              print(f"⚠️  Could not parse timing slacks: WNS={wns}, WHS={whs}", file=sys.stderr)
-              print("This might mean the timing analysis didn't complete successfully.", file=sys.stderr)
-              sys.exit(1)
-          
           try:
-              wns_val = float(wns)
-              whs_val = float(whs)
-              
-              print(f"WNS: {wns_val}, WHS: {whs_val}")
-              
-              if wns_val < 0 or whs_val < 0:
-                  print(f"❌ Final tag requires WNS>=0 and WHS>=0; got {wns_val} / {whs_val}", file=sys.stderr)
+              if float(wns) < 0 or float(whs) < 0:
+                  print(f"Final tag requires WNS>=0 and WHS>=0; got {wns} / {whs}", file=sys.stderr)
                   sys.exit(1)
-              
-              print(f"✅ Timing clean: WNS={wns_val}, WHS={whs_val}")
-              
-          except ValueError as e:
-              print(f"❌ Could not parse timing slacks: {e}", file=sys.stderr)
-              print(f"Raw values: WNS='{wns}', WHS='{whs}'", file=sys.stderr)
-              sys.exit(1)
+          except ValueError:
+              print("Could not parse timing slacks", file=sys.stderr); sys.exit(1)
           PY
         env:
           WNS: ${{ steps.check.outputs.wns }}
           WHS: ${{ steps.check.outputs.whs }}
-
-      - name: Upload timing reports
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: timing-reports
-          path: |
-            runs/**/*.rpt
-            runs/**/*.log
-            runs/**/*.json
-            runs/**/*.sdc
-            runs/**/*.spef
-            runs/**/*.v
-            **/sta-*.rpt
-            **/timing*.rpt
-          retention-days: 30
-          if-no-files-found: warn
-
-      - name: Debug - List directory structure
-        if: always()
-        run: |
-          echo "=== Workspace contents ==="
-          ls -la
-          echo ""
-          echo "=== Docker images ==="
-          docker images
-          echo ""
-          echo "=== Docker containers ==="
-          docker ps -a
-          echo ""
-          echo "=== Runs directory contents ==="
-          if [ -d "runs" ]; then
-            find runs -type f 2>/dev/null | head -50 || echo "No files in runs"
-          else
-            echo "No runs directory found"
-          fi
-          echo ""
-          echo "=== Any report files ==="
-          find . -name "*.rpt" 2>/dev/null | head -20 || echo "No .rpt files found"
-          echo ""
-          echo "=== PDK location ==="
-          echo "PDK_ROOT: $HOME/.volare/pdks"
-          ls -la $HOME/.volare/pdks 2>/dev/null || echo "PDK not found"
-          echo ""
-          echo "=== LibreLane version ==="
-          python3 -m pip show librelane || echo "LibreLane not found"
