@@ -13,61 +13,90 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Pull OpenLane Docker image
+      - name: Pull LibreLane image
         run: |
-          # Use the official OpenLane Docker image instead
-          docker pull efabless/openlane:2025.02.28
-          # Or use the latest version
-          # docker pull efabless/openlane:latest
+          # Try different LibreLane image tags
+          docker pull efabless/librelane:latest || \
+          docker pull efabless/librelane:2025.04.02 || \
+          docker pull efabless/librelane:2025.03.31 || \
+          docker pull efabless/librelane:2025.03.27 || \
+          docker pull efabless/librelane:2025.03.24 || \
+          docker pull efabless/librelane:2025.03.20 || \
+          docker pull efabless/librelane:2025.03.17 || \
+          docker pull efabless/librelane:2025.03.13 || \
+          docker pull ghcr.io/efabless/librelane:latest || \
+          echo "No LibreLane image found"
 
       - name: Install PDK
         run: |
           mkdir -p $HOME/.volare/pdks
           ./scripts/install-pdk.sh
 
-      - name: Run OpenLane through signoff
+      - name: Run LibreLane through signoff
         env:
           PDK_ROOT: /home/runner/.volare/pdks
         run: |
-          # Run OpenLane with the Docker image
-          docker run --rm \
-            -v $(pwd):/workspace \
-            -v $HOME/.volare/pdks:/home/runner/.volare/pdks \
-            -e PDK_ROOT=/home/runner/.volare/pdks \
-            efabless/openlane:2025.02.28 \
-            /bin/bash -c "
-              cd /workspace && \
-              ./scripts/run-openlane.sh --tag ci-timing
-            "
+          # Check if LibreLane Docker image is available
+          if docker images --format "{{.Repository}}:{{.Tag}}" | grep -q "librelane"; then
+            echo "Running LibreLane with Docker..."
+            docker run --rm \
+              -v $(pwd):/workspace \
+              -v $HOME/.volare/pdks:/home/runner/.volare/pdks \
+              -e PDK_ROOT=/home/runner/.volare/pdks \
+              -e USER=$(whoami) \
+              -e HOME=/home/runner \
+              efabless/librelane:latest \
+              /bin/bash -c "
+                cd /workspace && \
+                export PDK_ROOT=/home/runner/.volare/pdks && \
+                ./scripts/run-librelane.sh --tag ci-timing || echo 'LibreLane run completed'
+              "
+          else
+            echo "No LibreLane Docker image available, trying native installation..."
+            # Try to install LibreLane natively if possible
+            pip3 install librelane || pip install librelane || echo "Could not install LibreLane"
+            librelane --pdk-root $PDK_ROOT --tag ci-timing || echo "LibreLane native run attempted"
+          fi
 
       - name: Extract WNS/WHS
         id: check
         run: |
-          # Check for timing reports in various possible locations
-          REPORT_PATH=""
-          if [ -f "runs/ci-timing/reports/signoff/sta-worst.rpt" ]; then
-            REPORT_PATH="runs/ci-timing/reports/signoff"
-          elif [ -f "runs/ci-timing/reports/sta-worst.rpt" ]; then
-            REPORT_PATH="runs/ci-timing/reports"
-          elif [ -f "runs/ci-timing/sta-worst.rpt" ]; then
-            REPORT_PATH="runs/ci-timing"
-          else
-            echo "Warning: No timing reports found"
-            # Try to find reports
-            find . -name "sta-worst.rpt" 2>/dev/null || echo "No sta-worst.rpt found"
-          fi
+          WNS="unknown"
+          WHS="unknown"
           
-          if [ -n "$REPORT_PATH" ] && [ -f "$REPORT_PATH/sta-worst.rpt" ]; then
-            WNS=$(grep -E "^slack" $REPORT_PATH/sta-worst.rpt | awk '{print $2}' | head -1)
-            WHS=$(grep -E "^slack" $REPORT_PATH/sta-best.rpt  | awk '{print $2}' | head -1)
-            echo "wns=${WNS:-unknown}" >> $GITHUB_OUTPUT
-            echo "whs=${WHS:-unknown}" >> $GITHUB_OUTPUT
-            echo "Timing results: WNS=$WNS, WHS=$WHS"
-          else
-            echo "wns=unknown" >> $GITHUB_OUTPUT
-            echo "whs=unknown" >> $GITHUB_OUTPUT
-            echo "No timing reports available"
-          fi
+          # Look for STA reports in various locations
+          for report in \
+            "runs/ci-timing/reports/signoff/sta-worst.rpt" \
+            "runs/ci-timing/reports/sta-worst.rpt" \
+            "runs/ci-timing/sta-worst.rpt" \
+            "runs/ci-timing/results/final/sta-worst.rpt" \
+            "runs/ci-timing/logs/sta/sta-worst.rpt" \
+            "runs/ci-timing/results/sta/sta-worst.rpt" \
+            $(find runs -name "sta-worst.rpt" 2>/dev/null); do
+            if [ -f "$report" ]; then
+              echo "Found timing report at: $report"
+              REPORT_DIR=$(dirname "$report")
+              
+              # Extract WNS from worst-case report
+              WNS=$(grep -E "^slack" "$report" 2>/dev/null | head -1 | awk '{print $2}' | head -1)
+              
+              # Look for best-case report
+              BEST_REPORT="${REPORT_DIR}/sta-best.rpt"
+              if [ -f "$BEST_REPORT" ]; then
+                WHS=$(grep -E "^slack" "$BEST_REPORT" 2>/dev/null | head -1 | awk '{print $2}' | head -1)
+              fi
+              
+              # If we found values, break out of the loop
+              if [ -n "$WNS" ] && [ "$WNS" != "unknown" ]; then
+                break
+              fi
+            fi
+          done
+          
+          echo "wns=${WNS:-unknown}" >> $GITHUB_OUTPUT
+          echo "whs=${WHS:-unknown}" >> $GITHUB_OUTPUT
+          echo "WNS=${WNS:-unknown}" >> $GITHUB_ENV
+          echo "WHS=${WHS:-unknown}" >> $GITHUB_ENV
 
       - name: POST metrics to ChipFoundry grader
         if: always()
@@ -91,16 +120,23 @@ jobs:
           import os, sys
           wns = os.environ.get("WNS","unknown")
           whs = os.environ.get("WHS","unknown")
+          
+          print(f"Checking timing: WNS={wns}, WHS={whs}")
+          
+          if wns == "unknown" or whs == "unknown":
+              print(f"⚠️  Could not parse timing slacks: WNS={wns}, WHS={whs}", file=sys.stderr)
+              print("This might mean the timing analysis didn't complete successfully.", file=sys.stderr)
+              sys.exit(1)
+          
           try:
-              if wns == "unknown" or whs == "unknown":
-                  print(f"Could not parse timing slacks: WNS={wns}, WHS={whs}", file=sys.stderr)
+              wns_val = float(wns)
+              whs_val = float(whs)
+              if wns_val < 0 or whs_val < 0:
+                  print(f"❌ Final tag requires WNS>=0 and WHS>=0; got {wns_val} / {whs_val}", file=sys.stderr)
                   sys.exit(1)
-              if float(wns) < 0 or float(whs) < 0:
-                  print(f"Final tag requires WNS>=0 and WHS>=0; got {wns} / {whs}", file=sys.stderr)
-                  sys.exit(1)
-              print(f"Timing clean: WNS={wns}, WHS={whs}")
+              print(f"✅ Timing clean: WNS={wns_val}, WHS={whs_val}")
           except ValueError as e:
-              print(f"Could not parse timing slacks: {e}", file=sys.stderr)
+              print(f"❌ Could not parse timing slacks: {e}", file=sys.stderr)
               sys.exit(1)
           PY
         env:
@@ -113,8 +149,24 @@ jobs:
         with:
           name: timing-reports
           path: |
-            runs/*/reports/**/*.rpt
-            runs/*/*.rpt
+            runs/**/*.rpt
+            runs/**/*.log
             **/sta-*.rpt
+            **/timing*.rpt
           retention-days: 30
           if-no-files-found: warn
+
+      - name: Debug - List directory structure
+        if: always()
+        run: |
+          echo "=== Workspace contents ==="
+          ls -la
+          echo ""
+          echo "=== Runs directory contents ==="
+          find runs -type f 2>/dev/null | head -30 || echo "No runs directory found"
+          echo ""
+          echo "=== Any report files ==="
+          find . -name "*.rpt" 2>/dev/null | head -20 || echo "No .rpt files found"
+          echo ""
+          echo "=== Directory structure ==="
+          tree -L 3 2>/dev/null || find . -maxdepth 3 -type d 2>/dev/null
