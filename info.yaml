@@ -1,12 +1,3 @@
-#
-# ChipFoundry chipIgnite shuttle metadata — Silicon Dreams Module 3.
-#
-# Learners replace `author` and `discord` before submission. All other
-# fields stay unchanged — they are enforced by the course grading CI.
-#
-  # info.yaml - Tiny Tapeout User Project
-# Silicon Dreams · Module 3 · The Summit
-
 yaml_version: 6
 
 project:
@@ -27,7 +18,7 @@ project:
     - "src/axiom_shim.v"
     - "src/reset_sync.v"
   language: "verilog"
-  clock_hz:    100000000
+  clock_hz: 100000000
   version: "1.0.0"
   tags:
     - "course"
@@ -37,6 +28,7 @@ project:
     - "cm-hw-101"
     - "chipmango"
     - "chipfoundry"
+  tiles: "1x2"  # Moved inside project section
 
 pinout:
   ui_in:
@@ -58,29 +50,27 @@ pinout:
     - "state[2]"
     - "door_open"
   uio_in:
-    - "fault_inject_enable"           # uio[0] input
+    - "fault_inject_enable"
   uio_out:
-    - "axiom_misbehaviour_led"        # uio[1] output
-    - "arbiter_grant_elevator"        # uio[2] output
-    - "arbiter_grant_axiom"           # uio[3] output
-    - "reserved"                      # uio[4] output
-    - "reserved"                      # uio[5] output
-    - "clock_gate_active"             # uio[6] output
-    - "error_led"                     # uio[7] output
+    - "axiom_misbehaviour_led"
+    - "arbiter_grant_elevator"
+    - "arbiter_grant_axiom"
+    - "reserved"
+    - "reserved"
+    - "clock_gate_active"
+    - "error_led"
 
-# Tiny Tapeout uses tiles to determine die size
-tiles: "1x2"                         # 161 µm × 226 µm
 flow:
-  tool:    "librelane"
+  tool: "librelane"
   version: "2025.04"
-  pdk:     "sky130A"
-  scl:     "sky130_fd_sc_hd"
+  pdk: "sky130A"
+  scl: "sky130_fd_sc_hd"
   die_area_um:
-    width:  161
+    width: 161
     height: 225
 
 course:
-  code:        "CM-HW-101"
-  module:      "M3"
-  cohort:      "2026-spring"
-  partners:    ["ChipMango", "ChipFoundry"]
+  code: "CM-HW-101"
+  module: "M3"
+  cohort: "2026-spring"
+  partners: ["ChipMango", "ChipFoundry"]
